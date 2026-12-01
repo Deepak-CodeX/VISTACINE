@@ -1,0 +1,54 @@
+:root {
+  /* Core brand palette */
+  --vc-obsidian: #101010;
+  --vc-charcoal: #1a1a1a;
+  --vc-champagne: #c9a96e;
+  --vc-ivory: #f4f0e8;
+  --vc-muted-bronze: #78634a;
+  --vc-deep-burgundy: #431f2a;
+
+  /* Semantic surfaces & text */
+  --vc-bg: var(--vc-obsidian);
+  --vc-surface: var(--vc-charcoal);
+  --vc-surface-elevated: #242220;
+  --vc-surface-glass: rgba(26, 26, 26, 0.88);
+  --vc-accent-hover: #d9bc84;
+  --vc-text-primary: var(--vc-ivory);
+  --vc-text-secondary: #c5beb2;
+  --vc-text-muted: #9a9184;
+  --vc-border-subtle: rgba(201, 169, 110, 0.16);
+  --vc-border-strong: rgba(201, 169, 110, 0.45);
+  --vc-focus-ring: #e2c48a;
+  --vc-danger: #b84a4a;
+
+  /* Seat inventory states */
+  --vc-seat-available: var(--vc-ivory);
+  --vc-seat-held: var(--vc-champagne);
+  --vc-seat-booked: #3a3734;
+  --vc-seat-blocked: var(--vc-deep-burgundy);
+  --vc-seat-unavailable: #22201e;
+
+  /* Elevation & spacing */
+  --vc-shadow-card: 0 12px 32px rgba(0, 0, 0, 0.36);
+  --vc-shadow-overlay: 0 24px 64px rgba(0, 0, 0, 0.65);
+  --vc-shadow-champagne: 0 0 0 1px rgba(201, 169, 110, 0.28), 0 18px 42px rgba(0, 0, 0, 0.45);
+  --vc-container-max: 82rem;
+
+  /* Radii & motion */
+  --vc-radius-sm: 0.25rem;
+  --vc-radius-md: 0.5rem;
+  --vc-radius-lg: 0.75rem;
+  --vc-radius-xl: 1rem;
+  --vc-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --vc-duration-fast: 150ms;
+  --vc-duration-normal: 280ms;
+  --vc-duration-slow: 450ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --vc-duration-fast: 0ms;
+    --vc-duration-normal: 0ms;
+    --vc-duration-slow: 0ms;
+  }
+}

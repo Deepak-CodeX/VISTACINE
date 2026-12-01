@@ -1,0 +1,1 @@
+"""VISTACINÉ backend application package."""

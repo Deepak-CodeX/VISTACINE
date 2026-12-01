@@ -1,0 +1,33 @@
+@import "tailwindcss";
+@import "@vistacine/design-tokens/tokens.css";
+
+:root {
+  --font-cormorant: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --font-plus-jakarta: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-jetbrains-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@theme inline {
+  --color-background: var(--vc-bg);
+  --color-foreground: var(--vc-text-primary);
+  --color-surface: var(--vc-surface);
+  --color-surface-elevated: var(--vc-surface-elevated);
+  --color-champagne: var(--vc-champagne);
+  --color-ivory: var(--vc-ivory);
+  --color-bronze: var(--vc-muted-bronze);
+  --color-burgundy: var(--vc-deep-burgundy);
+  --font-display: var(--font-cormorant);
+  --font-sans: var(--font-plus-jakarta);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+html,
+body {
+  background-color: var(--vc-bg);
+  color: var(--vc-text-primary);
+  font-family: var(--font-sans);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
