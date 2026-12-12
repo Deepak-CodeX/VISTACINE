@@ -76,3 +76,5 @@ export const ApiErrorSchema = z.object({
   request_id: z.string().optional(),
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
+
+export * from "./movies";

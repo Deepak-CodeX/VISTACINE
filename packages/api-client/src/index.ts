@@ -1,9 +1,18 @@
 import {
   ApiErrorSchema,
+  CanonicalSlugSchema,
+  GenreListResponseSchema,
   HealthResponseSchema,
+  MovieDetailSchema,
+  MovieListResponseSchema,
+  MovieStatusSchema,
+  type GenreListResponse,
   type HealthResponse,
+  type MovieDetail,
+  type MovieListResponse,
+  type MovieStatus,
 } from "@vistacine/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
 export class ApiClientError extends Error {
   readonly status: number;
@@ -27,6 +36,61 @@ export class ApiClientError extends Error {
 export interface ApiClientOptions {
   baseUrl: string;
   fetchImpl?: typeof fetch;
+}
+
+export interface ListMoviesParams {
+  status?: MovieStatus;
+  query?: string;
+  language?: string;
+  genre?: string;
+  city?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+const ListMoviesParamsSchema = z.object({
+  status: MovieStatusSchema.optional(),
+  query: z.string().optional(),
+  language: z.string().optional(),
+  genre: z.string().optional(),
+  city: z.string().optional(),
+  page: z.number().int().min(1).optional(),
+  pageSize: z.number().int().min(1).max(100).optional(),
+});
+
+function buildMoviesQueryString(params?: ListMoviesParams): string {
+  if (!params) {
+    return "";
+  }
+
+  const parsed = ListMoviesParamsSchema.safeParse(params);
+  if (!parsed.success) {
+    throw new ApiClientError(
+      parsed.error.issues[0]?.message ?? "Invalid movie filter parameters",
+      400,
+      "INVALID_QUERY_PARAMS"
+    );
+  }
+
+  const searchParams = new URLSearchParams();
+  const { status, query, language, genre, city, page, pageSize } = parsed.data;
+
+  if (status) searchParams.set("status", status);
+  if (query && query.trim()) searchParams.set("q", query.trim());
+  if (language && language.trim() && language !== "all") {
+    searchParams.set("language", language.trim());
+  }
+  if (genre && genre.trim() && genre !== "all") {
+    searchParams.set("genre", genre.trim());
+  }
+  if (city && city.trim() && city !== "all") {
+    searchParams.set("city", city.trim());
+  }
+  if (page !== undefined) searchParams.set("page", String(page));
+  if (pageSize !== undefined) searchParams.set("page_size", String(pageSize));
+
+  const serialized = searchParams.toString();
+  return serialized ? `?${serialized}` : "";
 }
 
 export class VistacineApiClient {
@@ -74,8 +138,36 @@ export class VistacineApiClient {
     return schema.parse(payload);
   }
 
-  async getHealth(): Promise<HealthResponse> {
-    return this.request("/health", HealthResponseSchema);
+  async getHealth(init?: RequestInit): Promise<HealthResponse> {
+    return this.request("/health", HealthResponseSchema, init);
+  }
+
+  async listMovies(
+    params?: ListMoviesParams,
+    init?: RequestInit
+  ): Promise<MovieListResponse> {
+    const qs = buildMoviesQueryString(params);
+    return this.request(`/api/v1/movies${qs}`, MovieListResponseSchema, init);
+  }
+
+  async getMovieBySlug(slug: string, init?: RequestInit): Promise<MovieDetail> {
+    const parsedSlug = CanonicalSlugSchema.safeParse(slug);
+    if (!parsedSlug.success) {
+      throw new ApiClientError(
+        parsedSlug.error.issues[0]?.message ?? "Invalid movie slug",
+        400,
+        "INVALID_SLUG"
+      );
+    }
+    return this.request(
+      `/api/v1/movies/${encodeURIComponent(parsedSlug.data)}`,
+      MovieDetailSchema,
+      init
+    );
+  }
+
+  async listGenres(init?: RequestInit): Promise<GenreListResponse> {
+    return this.request("/api/v1/genres", GenreListResponseSchema, init);
   }
 }
 

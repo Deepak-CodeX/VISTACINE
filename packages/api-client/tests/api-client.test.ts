@@ -1,5 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
 import { ApiClientError, createApiClient } from "../src/index";
+
+const sampleSummaryPayload = {
+  id: "mov-sample-01",
+  slug: "monsoon-meridian",
+  title: "Monsoon Meridian",
+  tagline: "Across coastal rails, memory keeps its own schedule.",
+  language: "Hindi / English",
+  genres: [{ id: "g-drama", slug: "drama", name: "Drama" }],
+  runtime_minutes: 138,
+  certification: "UA",
+  release_date: "2026-11-20",
+  release_label: "Sample Fixture · Now Showing",
+  status: "now_showing",
+  poster_url: "/posters/monsoon-meridian.svg",
+  backdrop_url: "/cinemas/hero-stage.svg",
+  formats: ["Standard 2D"],
+  cities: ["mumbai"],
+  featured_in_hero: true,
+  data_source: "fixture",
+  is_sample_fixture: true,
+};
 
 describe("VistacineApiClient", () => {
   it("parses valid health check responses", async () => {
@@ -29,15 +51,28 @@ describe("VistacineApiClient", () => {
     );
   });
 
-  it("raises typed ApiClientError on structured error responses", async () => {
+  it("serializes filters/pagination in listMovies() and validates the response", async () => {
     const mockFetch = vi.fn(async () =>
       new Response(
         JSON.stringify({
-          code: "SEAT_CONFLICT",
-          message: "Seat is already held.",
-          request_id: "req-123",
+          items: [sampleSummaryPayload],
+          pagination: {
+            page: 2,
+            page_size: 10,
+            total_items: 15,
+            total_pages: 2,
+            has_next: false,
+            has_previous: true,
+          },
+          data_source: "fixture",
+          attribution: {
+            provider: "fixture",
+            required: false,
+            notice: "Sample fixture data.",
+            commercial_cleared: true,
+          },
         }),
-        { status: 409, headers: { "Content-Type": "application/json" } }
+        { status: 200, headers: { "Content-Type": "application/json" } }
       )
     ) as unknown as typeof fetch;
 
@@ -46,11 +81,143 @@ describe("VistacineApiClient", () => {
       fetchImpl: mockFetch,
     });
 
-    await expect(client.getHealth()).rejects.toMatchObject({
+    const response = await client.listMovies({
+      status: "now_showing",
+      query: "Monsoon",
+      genre: "drama",
+      language: "all",
+      city: "mumbai",
+      page: 2,
+      pageSize: 10,
+    });
+
+    expect(response.items[0]?.slug).toBe("monsoon-meridian");
+    expect(response.pagination.has_previous).toBe(true);
+
+    const calledUrl = (mockFetch as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as string;
+    expect(calledUrl).toContain("/api/v1/movies?");
+    expect(calledUrl).toContain("status=now_showing");
+    expect(calledUrl).toContain("q=Monsoon");
+    expect(calledUrl).toContain("genre=drama");
+    expect(calledUrl).toContain("city=mumbai");
+    expect(calledUrl).toContain("page=2");
+    expect(calledUrl).toContain("page_size=10");
+    expect(calledUrl).not.toContain("language=all");
+  });
+
+  it("fetches and validates movie details in getMovieBySlug() and rejects unsafe slugs", async () => {
+    const mockFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          ...sampleSummaryPayload,
+          synopsis: "A seafront cinema architectural chronicle.",
+          cast: [],
+          crew: [],
+          media: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    ) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: mockFetch,
+    });
+
+    const detail = await client.getMovieBySlug("monsoon-meridian");
+    expect(detail.synopsis).toContain("seafront cinema");
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/movies/monsoon-meridian",
+      expect.any(Object)
+    );
+
+    await expect(client.getMovieBySlug("../admin")).rejects.toMatchObject({
       name: "ApiClientError",
-      status: 409,
-      code: "SEAT_CONFLICT",
-      requestId: "req-123",
+      status: 400,
+      code: "INVALID_SLUG",
+    });
+  });
+
+  it("validates listGenres() and rejects invalid pagination or malformed server payloads", async () => {
+    const mockFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          items: [{ id: "g-1", slug: "drama", name: "Drama" }],
+          data_source: "fixture",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    ) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: mockFetch,
+    });
+
+    const genres = await client.listGenres();
+    expect(genres.items[0]?.name).toBe("Drama");
+
+    await expect(
+      client.listMovies({ page: 0 })
+    ).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 400,
+      code: "INVALID_QUERY_PARAMS",
+    });
+
+    const badPayloadFetch = vi.fn(async () =>
+      new Response(JSON.stringify({ items: "invalid" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    ) as unknown as typeof fetch;
+
+    const badClient = createApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: badPayloadFetch,
+    });
+
+    await expect(badClient.listGenres()).rejects.toBeInstanceOf(ZodError);
+  });
+
+  it("raises typed ApiClientError on structured and unstructured error responses", async () => {
+    const structuredFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          code: "MOVIE_NOT_FOUND",
+          message: "Movie not found.",
+          request_id: "req-404",
+        }),
+        { status: 404, headers: { "Content-Type": "application/json" } }
+      )
+    ) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: structuredFetch,
+    });
+
+    await expect(client.getMovieBySlug("missing-film")).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 404,
+      code: "MOVIE_NOT_FOUND",
+      requestId: "req-404",
+    } satisfies Partial<ApiClientError>);
+
+    const plainFetch = vi.fn(async () =>
+      new Response("Upstream Gateway Timeout", { status: 504 })
+    ) as unknown as typeof fetch;
+
+    const client2 = createApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: plainFetch,
+    });
+
+    await expect(client2.listMovies()).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 504,
+      code: "API_ERROR",
     } satisfies Partial<ApiClientError>);
   });
 });
