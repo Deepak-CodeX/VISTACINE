@@ -11,7 +11,7 @@ import { SearchOverlay } from "./SearchOverlay";
 
 const primaryNavLinks = [
   { href: "/", label: "Home" },
-  { href: "/#now-showing", label: "Movies" },
+  { href: "/movies", label: "Movies" },
   { href: "/cinemas", label: "Cinemas" },
   { href: "/offers", label: "Offers" },
 ] as const;

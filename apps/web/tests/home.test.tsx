@@ -1,9 +1,15 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HomeView } from "../src/components/home/HomeView";
 import { SiteFooter } from "../src/components/layout/SiteFooter";
 import { SiteHeader } from "../src/components/layout/SiteHeader";
+import { MovieDiscoverySection } from "../src/features/discovery/MovieDiscoverySection";
 import { CityProvider } from "../src/hooks/use-city-preference";
-import HomePage from "../src/app/page";
+import {
+  buildFixtureMovieListResponse,
+  fixtureCatalogRepository,
+  SAMPLE_GENRES,
+} from "../src/lib/catalog/fixtures";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
@@ -14,19 +20,41 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function renderWithProviders() {
+function renderHomeWithDiscovery() {
+  const nowShowing = buildFixtureMovieListResponse({
+    status: "now_showing",
+    page: 1,
+    pageSize: 12,
+  });
+  const comingSoon = buildFixtureMovieListResponse({
+    status: "coming_soon",
+    page: 1,
+    pageSize: 12,
+  });
+
   return render(
     <CityProvider>
       <SiteHeader />
-      <HomePage />
+      <HomeView
+        cinemas={fixtureCatalogRepository.listCinemas()}
+        formats={fixtureCatalogRepository.listExperienceFormats()}
+        discoverySlot={
+          <MovieDiscoverySection
+            initialNowShowing={nowShowing}
+            initialComingSoon={comingSoon}
+            genres={SAMPLE_GENRES}
+            initialConnectionMode="fixture-fallback"
+          />
+        }
+      />
       <SiteFooter />
     </CityProvider>
   );
 }
 
-describe("Phase 1 Homepage, Navigation, Search & City Selector", () => {
-  it("renders all primary homepage sections and movie metadata", () => {
-    renderWithProviders();
+describe("Homepage, Navigation, Discovery, Search & City Selector", () => {
+  it("renders all primary homepage sections and canonical movie metadata", () => {
+    renderHomeWithDiscovery();
 
     expect(
       screen.getByRole("heading", {
@@ -49,7 +77,7 @@ describe("Phase 1 Homepage, Navigation, Search & City Selector", () => {
   });
 
   it("filters Now Showing movies via search input and handles empty state", () => {
-    renderWithProviders();
+    renderHomeWithDiscovery();
 
     const searchInput = screen.getByLabelText("Search sample movies");
     fireEvent.change(searchInput, { target: { value: "Solar" } });
@@ -65,7 +93,7 @@ describe("Phase 1 Homepage, Navigation, Search & City Selector", () => {
   });
 
   it("switches viewing city via the City Selector dialog and updates venues", () => {
-    renderWithProviders();
+    renderHomeWithDiscovery();
 
     const cityButton = screen.getAllByRole("button", {
       name: /Select city \(current: Mumbai\)/i,
@@ -85,7 +113,7 @@ describe("Phase 1 Homepage, Navigation, Search & City Selector", () => {
   });
 
   it("opens global search overlay and footer governance links exist", () => {
-    renderWithProviders();
+    renderHomeWithDiscovery();
 
     const searchBtn = screen.getByRole("button", { name: /Open movie search/i });
     fireEvent.click(searchBtn);

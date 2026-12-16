@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import type { MovieSummary } from "@vistacine/contracts";
 import { ArrowUpRight, ChevronLeft, ChevronRight, MoveHorizontal } from "lucide-react";
-import type { MovieRecord } from "@/lib/catalog/types";
 
 interface FeaturedPanoramaProps {
-  movies: readonly MovieRecord[];
+  movies: readonly MovieSummary[];
 }
 
 export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
@@ -60,7 +60,8 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
   };
 
   if (count === 0) return null;
-  const activeMovie = movies[activeIndex] ?? movies[0]!;
+  const safeIndex = Math.min(activeIndex, count - 1);
+  const activeMovie = movies[safeIndex] ?? movies[0]!;
 
   return (
     <section
@@ -69,10 +70,10 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
       onKeyDown={(event) => {
         if (event.key === "ArrowRight") {
           event.preventDefault();
-          goToIndex(activeIndex + 1);
+          goToIndex(safeIndex + 1);
         } else if (event.key === "ArrowLeft") {
           event.preventDefault();
-          goToIndex(activeIndex - 1);
+          goToIndex(safeIndex - 1);
         }
       }}
     >
@@ -82,14 +83,14 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
             Experimental Showcase · {reducedMotion ? "2D Reduced-Motion Mode" : "3D Perspective Stage"}
           </p>
           <p className="mt-1 text-sm text-[var(--vc-text-secondary)]">
-            Drag, swipe, or use the controls below to inspect featured sample releases.
+            Drag, swipe, or use the controls below to inspect featured releases.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => goToIndex(activeIndex - 1)}
+            onClick={() => goToIndex(safeIndex - 1)}
             aria-label="Previous featured film"
             className="rounded-full border border-[var(--vc-border-subtle)] bg-[var(--vc-bg)] p-2.5 text-[var(--vc-ivory)] transition-colors hover:border-[var(--vc-border-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vc-focus-ring)]"
           >
@@ -97,7 +98,7 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
           </button>
           <button
             type="button"
-            onClick={() => goToIndex(activeIndex + 1)}
+            onClick={() => goToIndex(safeIndex + 1)}
             aria-label="Next featured film"
             className="rounded-full border border-[var(--vc-border-subtle)] bg-[var(--vc-bg)] p-2.5 text-[var(--vc-ivory)] transition-colors hover:border-[var(--vc-border-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vc-focus-ring)]"
           >
@@ -110,7 +111,7 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
       <div
         role="region"
         aria-roledescription="carousel"
-        aria-label="Featured sample films"
+        aria-label="Featured films"
         tabIndex={0}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -120,13 +121,13 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
         style={{ perspective: reducedMotion ? "none" : "1100px" }}
       >
         {movies.map((movie, index) => {
-          let offset = index - activeIndex;
+          let offset = index - safeIndex;
           if (offset > count / 2) offset -= count;
           if (offset < -count / 2) offset += count;
 
           const dragFraction = isDragging ? dragOffsetPx / 240 : 0;
           const visualOffset = offset + dragFraction;
-          const isCenter = index === activeIndex;
+          const isCenter = index === safeIndex;
 
           const transform = reducedMotion
             ? `translateX(${visualOffset * 210}px) scale(${isCenter ? 1 : 0.88})`
@@ -158,7 +159,7 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
               }`}
             >
               <Image
-                src={movie.posterUrl}
+                src={movie.poster_url}
                 alt={`${movie.title} poster`}
                 fill
                 sizes="210px"
@@ -193,7 +194,8 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-mono text-xs uppercase tracking-wider text-[var(--vc-champagne)]">
-            Active Selection ({activeIndex + 1}/{count}) · Sample Fixture
+            Active Selection ({safeIndex + 1}/{count}) ·{" "}
+            {activeMovie.is_sample_fixture ? "Sample Fixture" : activeMovie.data_source.toUpperCase()}
           </p>
           <h3
             className="mt-1 text-2xl font-semibold text-[var(--vc-ivory)]"
@@ -201,9 +203,11 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
           >
             {activeMovie.title}
           </h3>
-          <p className="mt-1 text-sm text-[var(--vc-text-secondary)]">
-            {activeMovie.tagline}
-          </p>
+          {activeMovie.tagline && (
+            <p className="mt-1 text-sm text-[var(--vc-text-secondary)]">
+              {activeMovie.tagline}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -213,11 +217,11 @@ export function FeaturedPanorama({ movies }: FeaturedPanoramaProps) {
                 key={movie.id}
                 type="button"
                 role="tab"
-                aria-selected={index === activeIndex}
+                aria-selected={index === safeIndex}
                 aria-label={`Jump to ${movie.title}`}
                 onClick={() => goToIndex(index)}
                 className={`h-2 rounded-full transition-all ${
-                  index === activeIndex
+                  index === safeIndex
                     ? "w-6 bg-[var(--vc-champagne)]"
                     : "w-2 bg-[var(--vc-border-strong)] hover:bg-[var(--vc-text-secondary)]"
                 }`}

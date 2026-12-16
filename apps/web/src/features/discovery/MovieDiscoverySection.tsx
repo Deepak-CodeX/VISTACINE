@@ -1,13 +1,27 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
-import { RotateCcw, Search, SlidersHorizontal, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiClientError } from "@vistacine/api-client";
+import type { Genre, MovieListResponse } from "@vistacine/contracts";
+import {
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
+import { MovieAttributionBanner } from "@/components/movies/MovieAttributionBanner";
 import { MovieCard, MovieCardSkeleton } from "@/components/movies/MovieCard";
-import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import { DiscoveryErrorState, ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { useCityPreference } from "@/hooks/use-city-preference";
 import { filterMovies } from "@/lib/catalog/fixtures";
-import type { MovieRecord } from "@/lib/catalog/types";
+import {
+  queryMoviesFromApi,
+  type CatalogConnectionMode,
+} from "@/lib/catalog/movies-service";
 
 const LazyFeaturedPanorama = dynamic(
   () =>
@@ -27,50 +41,164 @@ const LazyFeaturedPanorama = dynamic(
 );
 
 interface MovieDiscoverySectionProps {
-  nowShowing: readonly MovieRecord[];
-  comingSoon: readonly MovieRecord[];
+  initialNowShowing: MovieListResponse;
+  initialComingSoon: MovieListResponse;
+  genres: readonly Genre[];
+  initialConnectionMode?: CatalogConnectionMode;
 }
 
 export function MovieDiscoverySection({
-  nowShowing,
-  comingSoon,
+  initialNowShowing,
+  initialComingSoon,
+  genres,
+  initialConnectionMode = "fixture-fallback",
 }: MovieDiscoverySectionProps) {
   const { activeCity, citySlug } = useCityPreference();
   const [query, setQuery] = useState("");
   const [languageFilter, setLanguageFilter] = useState("all");
   const [genreFilter, setGenreFilter] = useState("all");
   const [cityFilterEnabled, setCityFilterEnabled] = useState(false);
+  const [page, setPage] = useState(1);
   const [showPanorama, setShowPanorama] = useState(false);
+
+  const [connectionMode, setConnectionMode] =
+    useState<CatalogConnectionMode>(initialConnectionMode);
+  const [apiResponse, setApiResponse] =
+    useState<MovieListResponse>(initialNowShowing);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryCounter, setRetryCounter] = useState(0);
+  const hasInteractedRef = useRef(false);
 
   const availableLanguages = useMemo(() => {
     const tokens = new Set<string>();
-    for (const movie of nowShowing) {
+    for (const movie of initialNowShowing.items) {
       for (const part of movie.language.split("/")) {
-        tokens.add(part.trim());
+        const trimmed = part.trim();
+        if (trimmed) tokens.add(trimmed);
       }
     }
     return ["all", ...Array.from(tokens)];
-  }, [nowShowing]);
+  }, [initialNowShowing.items]);
 
   const availableGenres = useMemo(() => {
-    const tokens = new Set<string>();
-    for (const movie of nowShowing) {
+    if (genres.length > 0) {
+      return genres;
+    }
+    const map = new Map<string, Genre>();
+    for (const movie of initialNowShowing.items) {
       for (const genre of movie.genres) {
-        tokens.add(genre);
+        map.set(genre.slug, genre);
       }
     }
-    return ["all", ...Array.from(tokens)];
-  }, [nowShowing]);
+    return Array.from(map.values());
+  }, [genres, initialNowShowing.items]);
 
-  const filteredNowShowing = useMemo(() => {
-    return filterMovies(nowShowing, {
+  const runApiQuery = useCallback(
+    async (signal: AbortSignal) => {
+      setIsLoading(true);
+      setErrorMessage(null);
+      try {
+        const response = await queryMoviesFromApi(
+          {
+            status: "now_showing",
+            query: query.trim() || undefined,
+            language: languageFilter,
+            genre: genreFilter,
+            citySlug: cityFilterEnabled ? citySlug : undefined,
+            page,
+            pageSize: initialNowShowing.pagination.page_size || 12,
+          },
+          signal
+        );
+        if (!signal.aborted) {
+          setApiResponse(response);
+          setIsLoading(false);
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        const message =
+          error instanceof ApiClientError
+            ? error.message
+            : error instanceof Error
+              ? `Unable to reach the movie discovery API (${error.name}: ${error.message}).`
+              : "Unable to reach the movie discovery API. Check that the backend server is running.";
+        setErrorMessage(message);
+        setIsLoading(false);
+      }
+    },
+    [
+      query,
+      languageFilter,
+      genreFilter,
+      cityFilterEnabled,
+      citySlug,
+      page,
+      initialNowShowing.pagination.page_size,
+    ]
+  );
+
+  useEffect(() => {
+    if (connectionMode !== "api") {
+      return;
+    }
+    if (!hasInteractedRef.current && retryCounter === 0) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const delayMs = query.trim() ? 180 : 0;
+    const timer = window.setTimeout(() => {
+      void runApiQuery(controller.signal);
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [connectionMode, query, runApiQuery, retryCounter]);
+
+  const activeData = useMemo<MovieListResponse>(() => {
+    if (connectionMode === "api") {
+      return apiResponse;
+    }
+    const pageSize = initialNowShowing.pagination.page_size || 12;
+    const filtered = filterMovies(initialNowShowing.items, {
       query,
       language: languageFilter,
       genre: genreFilter,
       citySlug: cityFilterEnabled ? citySlug : undefined,
       status: "now_showing",
     });
-  }, [nowShowing, query, languageFilter, genreFilter, cityFilterEnabled, citySlug]);
+    const totalItems = filtered.length;
+    const totalPages = totalItems > 0 ? Math.ceil(totalItems / pageSize) : 0;
+    const safePage = totalPages > 0 ? Math.min(page, totalPages) : 1;
+    const start = (safePage - 1) * pageSize;
+
+    return {
+      items: filtered.slice(start, start + pageSize),
+      pagination: {
+        page: safePage,
+        page_size: pageSize,
+        total_items: totalItems,
+        total_pages: totalPages,
+        has_next: safePage < totalPages,
+        has_previous: safePage > 1 && totalPages > 0,
+      },
+      data_source: initialNowShowing.data_source,
+      attribution: initialNowShowing.attribution,
+    };
+  }, [
+    connectionMode,
+    apiResponse,
+    initialNowShowing,
+    query,
+    languageFilter,
+    genreFilter,
+    cityFilterEnabled,
+    citySlug,
+    page,
+  ]);
 
   const hasActiveFilters =
     query.trim() !== "" ||
@@ -78,12 +206,32 @@ export function MovieDiscoverySection({
     genreFilter !== "all" ||
     cityFilterEnabled;
 
+  const markInteracted = () => {
+    hasInteractedRef.current = true;
+  };
+
   const resetFilters = () => {
+    markInteracted();
     setQuery("");
     setLanguageFilter("all");
     setGenreFilter("all");
     setCityFilterEnabled(false);
+    setPage(1);
+    setErrorMessage(null);
   };
+
+  const handleRetryApi = () => {
+    hasInteractedRef.current = true;
+    setConnectionMode("api");
+    setRetryCounter((count) => count + 1);
+  };
+
+  const sourceLabel =
+    activeData.data_source === "tmdb"
+      ? "TMDB Catalogue · Licensed Feed"
+      : connectionMode === "api"
+        ? "API Fixture Feed · Live Endpoint"
+        : "Curated Slate · Offline Fixtures";
 
   return (
     <ErrorBoundary
@@ -99,7 +247,7 @@ export function MovieDiscoverySection({
         <div className="flex flex-col gap-6 border-b border-[var(--vc-border-subtle)] pb-8 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.24em] text-[var(--vc-champagne)]">
-              Curated Slate · Development Fixtures
+              {sourceLabel}
             </p>
             <h2
               id="now-showing-heading"
@@ -109,12 +257,23 @@ export function MovieDiscoverySection({
               Now Showing
             </h2>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-[var(--vc-text-secondary)]">
-              Filter illustrative sample releases by title, language, genre, or
-              active sample city ({activeCity.name}).
+              Filter releases by title, language, genre, or active sample city (
+              <span suppressHydrationWarning>{activeCity.name}</span>).
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {connectionMode === "fixture-fallback" && (
+              <button
+                type="button"
+                onClick={handleRetryApi}
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--vc-border-subtle)] bg-[var(--vc-surface)] px-4 py-2 text-xs font-medium text-[var(--vc-text-secondary)] transition-colors hover:border-[var(--vc-border-strong)] hover:text-[var(--vc-ivory)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vc-focus-ring)]"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-[var(--vc-champagne)]" aria-hidden="true" />
+                <span>Connect to API</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setShowPanorama((prev) => !prev)}
@@ -132,7 +291,7 @@ export function MovieDiscoverySection({
         {/* Optional isolated 3D perspective panorama */}
         {showPanorama && (
           <div className="mt-8">
-            <LazyFeaturedPanorama movies={nowShowing} />
+            <LazyFeaturedPanorama movies={activeData.items} />
           </div>
         )}
 
@@ -150,7 +309,11 @@ export function MovieDiscoverySection({
               id="discovery-search-input"
               type="search"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                markInteracted();
+                setQuery(event.target.value);
+                setPage(1);
+              }}
               placeholder="Search title, genre, language, format..."
               className="w-full rounded-xl border border-[var(--vc-border-subtle)] bg-[var(--vc-bg)] py-2.5 pr-4 pl-10 text-sm text-[var(--vc-ivory)] placeholder:text-[var(--vc-text-muted)] focus:border-[var(--vc-champagne)] focus:outline-none"
             />
@@ -168,7 +331,11 @@ export function MovieDiscoverySection({
               <select
                 id="language-filter"
                 value={languageFilter}
-                onChange={(event) => setLanguageFilter(event.target.value)}
+                onChange={(event) => {
+                  markInteracted();
+                  setLanguageFilter(event.target.value);
+                  setPage(1);
+                }}
                 className="rounded-xl border border-[var(--vc-border-subtle)] bg-[var(--vc-bg)] px-3 py-2 text-xs text-[var(--vc-ivory)] focus:border-[var(--vc-champagne)] focus:outline-none"
               >
                 {availableLanguages.map((lang) => (
@@ -185,12 +352,17 @@ export function MovieDiscoverySection({
             <select
               id="genre-filter"
               value={genreFilter}
-              onChange={(event) => setGenreFilter(event.target.value)}
+              onChange={(event) => {
+                markInteracted();
+                setGenreFilter(event.target.value);
+                setPage(1);
+              }}
               className="rounded-xl border border-[var(--vc-border-subtle)] bg-[var(--vc-bg)] px-3 py-2 text-xs text-[var(--vc-ivory)] focus:border-[var(--vc-champagne)] focus:outline-none"
             >
+              <option value="all">All Genres</option>
               {availableGenres.map((genre) => (
-                <option key={genre} value={genre}>
-                  {genre === "all" ? "All Genres" : genre}
+                <option key={genre.id} value={genre.slug}>
+                  {genre.name}
                 </option>
               ))}
             </select>
@@ -199,7 +371,11 @@ export function MovieDiscoverySection({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setCityFilterEnabled((prev) => !prev)}
+              onClick={() => {
+                markInteracted();
+                setCityFilterEnabled((prev) => !prev);
+                setPage(1);
+              }}
               aria-pressed={cityFilterEnabled}
               className={`rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vc-focus-ring)] ${
                 cityFilterEnabled
@@ -207,7 +383,7 @@ export function MovieDiscoverySection({
                   : "border-[var(--vc-border-subtle)] bg-[var(--vc-bg)] text-[var(--vc-text-secondary)] hover:border-[var(--vc-border-strong)]"
               }`}
             >
-              In {activeCity.name} Only
+              In <span suppressHydrationWarning>{activeCity.name}</span> Only
             </button>
 
             {hasActiveFilters && (
@@ -223,8 +399,37 @@ export function MovieDiscoverySection({
           </div>
         </div>
 
-        {/* Results Grid or Empty State */}
-        {filteredNowShowing.length === 0 ? (
+        {/* Loading / Error / Empty / Results */}
+        {isLoading ? (
+          <div
+            aria-busy="true"
+            aria-label="Loading movies"
+            className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <MovieCardSkeleton />
+            <MovieCardSkeleton />
+            <MovieCardSkeleton />
+            <MovieCardSkeleton />
+          </div>
+        ) : errorMessage ? (
+          <div className="mt-8 space-y-4">
+            <DiscoveryErrorState
+              title="Unable to load movie catalogue"
+              message={errorMessage}
+              onRetry={handleRetryApi}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMessage(null);
+                setConnectionMode("fixture-fallback");
+              }}
+              className="font-mono text-xs uppercase tracking-wider text-[var(--vc-champagne)] hover:underline"
+            >
+              Continue in offline sample fixture mode
+            </button>
+          </div>
+        ) : activeData.items.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-[var(--vc-border-subtle)] bg-[var(--vc-surface)] p-10 text-center">
             <p
               className="text-2xl font-semibold text-[var(--vc-ivory)]"
@@ -244,10 +449,61 @@ export function MovieDiscoverySection({
             </button>
           </div>
         ) : (
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredNowShowing.map((movie) => (
-              <MovieCard key={movie.id} movie={movie} />
-            ))}
+          <>
+            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {activeData.items.map((movie) => (
+                <MovieCard key={movie.id} movie={movie} />
+              ))}
+            </div>
+
+            {activeData.pagination.total_pages > 1 && (
+              <nav
+                aria-label="Movie pagination"
+                className="mt-8 flex items-center justify-between border-t border-[var(--vc-border-subtle)] pt-6"
+              >
+                <p className="font-mono text-xs text-[var(--vc-text-muted)] tabular-nums">
+                  Page {activeData.pagination.page} of{" "}
+                  {activeData.pagination.total_pages} ·{" "}
+                  {activeData.pagination.total_items} titles
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!activeData.pagination.has_previous}
+                    onClick={() => {
+                      markInteracted();
+                      setPage((current) => Math.max(1, current - 1));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--vc-border-subtle)] bg-[var(--vc-surface)] px-3.5 py-2 text-xs font-medium text-[var(--vc-ivory)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Previous</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!activeData.pagination.has_next}
+                    onClick={() => {
+                      markInteracted();
+                      setPage((current) => current + 1);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--vc-border-strong)] bg-[var(--vc-surface)] px-3.5 py-2 text-xs font-medium text-[var(--vc-champagne)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </nav>
+            )}
+          </>
+        )}
+
+        {activeData.attribution.required && (
+          <div className="mt-8">
+            <MovieAttributionBanner
+              attribution={activeData.attribution}
+              connectionMode={connectionMode}
+            />
           </div>
         )}
       </section>
@@ -262,7 +518,10 @@ export function MovieDiscoverySection({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.24em] text-[var(--vc-champagne)]">
-                Upcoming Programming · Sample Fixtures
+                Upcoming Programming ·{" "}
+                {initialComingSoon.data_source === "tmdb"
+                  ? "TMDB Catalogue"
+                  : "Sample Fixtures"}
               </p>
               <h2
                 id="coming-soon-heading"
@@ -273,13 +532,13 @@ export function MovieDiscoverySection({
               </h2>
             </div>
             <p className="max-w-md text-xs leading-relaxed text-[var(--vc-text-muted)]">
-              Release dates and notifications activate once authorized
-              distributor feeds and user accounts are connected in Phases 2 and 6.
+              Showtimes and notifications activate once venue schedules and user
+              accounts are connected in Phases 3 and 6.
             </p>
           </div>
 
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {comingSoon.map((movie) => (
+            {initialComingSoon.items.map((movie) => (
               <MovieCard key={movie.id} movie={movie} />
             ))}
           </div>
