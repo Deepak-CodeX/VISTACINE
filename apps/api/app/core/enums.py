@@ -33,3 +33,27 @@ class UserRole(StrEnum):
     CUSTOMER = "customer"
     OPERATOR = "operator"
     ADMIN = "admin"
+
+
+class DataSourceMode(StrEnum):
+    FIXTURE = "fixture"
+    TMDB = "tmdb"
+    OPERATOR = "operator"
+
+
+class MovieStatus(StrEnum):
+    NOW_SHOWING = "now_showing"
+    COMING_SOON = "coming_soon"
+
+
+class CreditRoleType(StrEnum):
+    CAST = "cast"
+    CREW = "crew"
+
+
+class MovieMediaKind(StrEnum):
+    POSTER = "poster"
+    BACKDROP = "backdrop"
+    TRAILER = "trailer"
+    TEASER = "teaser"
+    STILL = "still"

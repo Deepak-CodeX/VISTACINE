@@ -1,11 +1,23 @@
-# VISTACINÉ API Conventions
+# VISTACINÉ API Conventions & Phase 2 Endpoints
 
 **Base Prefix:** `/api/v1`  
 **Health Endpoints:** `GET /health` and `GET /api/v1/health`
 
+## Movie Discovery Endpoints (Phase 2 Milestone 2)
+
+- `GET /api/v1/movies`
+  - Query parameters: `status` (`now_showing` | `coming_soon`), `q`, `language`, `genre`, `city`, `page` (`>=1`), `page_size` (`1..100`).
+  - Returns `MovieListResponseSchema` (`items`, `pagination`, `data_source`, `attribution`).
+- `GET /api/v1/movies/{slug}`
+  - Validates canonical slug (`^[a-z0-9]+(?:-[a-z0-9]+)*$`).
+  - Returns `MovieDetailSchema` with `synopsis`, `cast`, `crew`, `media`, `data_source`, `is_sample_fixture`, and `attribution`.
+- `GET /api/v1/genres`
+  - Returns `GenreListResponseSchema` (`items`, `data_source`).
+
 ## Conventions
 
-- **Validation:** Request and response payloads are validated via Pydantic v2 schemas in `apps/api/app/schemas/` and mirrored in `@vistacine/contracts`.
-- **Timestamps:** All API datetimes are serialized in UTC ISO-8601 format.
-- **Error Envelope:** Structured API errors expose `{ "code": string, "message": string, "request_id"?: string }`.
+- **Validation:** Request and response payloads are validated via Pydantic v2 schemas in `apps/api/app/schemas/` and matched by Zod contracts in `@vistacine/contracts`.
+- **Timestamps & Dates:** Datetimes serialize in UTC ISO-8601; movie release dates serialize in `YYYY-MM-DD`.
+- **Error Envelope:** All domain and validation errors return `{ "code": string, "message": string, "request_id"?: string }`.
+- **Provider Attribution:** Every list/detail payload exposes `data_source` (`fixture`, `tmdb`, `operator`), `is_sample_fixture`, and `attribution`.
 - **Idempotency:** Payment and booking mutations (Phase 5/6) require explicit idempotency keys.

@@ -9,7 +9,7 @@
 | :--- | :--- | :--- | :--- |
 | **Phase 0** | Architecture & repository foundation, tokens, contracts, docs, verification scripts | None | **Completed** |
 | **Phase 1** | Brand & experience foundation: responsive nav, homepage, movie/venue discovery fixtures, search, city selector, optional panorama | Phase 0 | **Completed** |
-| **Phase 2** | Movie discovery: TMDB API adapter, live search/filters, media pipeline | Phase 1 | Planned |
+| **Phase 2** | Movie discovery: contracts/client (M1), backend config/DB/providers/cache/API (M2), frontend integration (M3) | Phase 1 | **In Progress (M1 & M2 Complete; M3 Pending)** |
 | **Phase 3** | Theatre discovery: city/venue models, auditoriums, screening schedules (UTC + IANA TZ) | Phase 2 | Planned |
 | **Phase 4** | Cinema 3D experience: Blender GLB assets, Three.js / R3F auditoriums, raycasting, 2D fallback | Phase 3 | Planned |
 | **Phase 5** | Inventory & booking: PostgreSQL seat inventory, holds with TTL, best-seat algorithm, lifecycle | Phase 3 | Planned |
@@ -31,4 +31,8 @@
 - Typed `CatalogRepository` interface backed by explicitly labelled sample development fixtures (`isSampleFixture: true`) and local SVG artwork.
 - Dedicated routes (`/movies/[slug]`, `/cinemas`, `/offers`, `/account`, `/info/[slug]`) with zero dead links.
 - Isolated, lazy-loaded 3D-perspective featured film panorama (`FeaturedPanorama`) supporting drag/swipe, snap, keyboard arrows, and `prefers-reduced-motion` fallback.
-- Verified with Vitest unit/component tests, Next.js production build, and Playwright browser checks on desktop and mobile viewports.
+
+### Phase 2 — Movie Discovery & Data Integration
+- **Milestone 1 (Complete):** Canonical movie contracts (`@vistacine/contracts`) and typed API client methods (`@vistacine/api-client`: `listMovies`, `getMovieBySlug`, `listGenres`) with Zod validation.
+- **Milestone 2 (Complete):** Backend `Settings` with TMDB commercial licensing gate (`MOVIE_PROVIDER=fixture`, `TMDB_ENABLED=false`, `TMDB_COMMERCIAL_LICENSE_APPROVED=false`), normalized SQLAlchemy models (`Genre`, `Person`, `Movie`, `MovieGenre`, `MovieMedia`, `MovieCredit`), reversible Alembic migration (`20261212_0001`), `MovieCatalogProvider` abstraction (`FixtureMovieProvider` + mocked-transport-verified `TmdbMovieProvider`), Redis + bounded LRU/TTL `MovieCache`, `MovieService`, and `/api/v1/movies*` + `/api/v1/genres` routes.
+- **Milestone 3 (Pending):** Frontend `apps/web` API discovery integration, upgraded movie detail view, and full browser E2E verification.
