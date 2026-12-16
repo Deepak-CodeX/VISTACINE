@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from app.api.router import api_v1_router
 from app.api.v1.health import router as health_router
 from app.core.config import get_settings
-from app.integrations.movies import MovieProviderError
+from app.core.exceptions import ApiDomainError
 from app.schemas.movies import ApiErrorResponse
 
 
@@ -31,10 +31,10 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    @application.exception_handler(MovieProviderError)
-    async def handle_provider_error(
+    @application.exception_handler(ApiDomainError)
+    async def handle_domain_error(
         _request: Request,
-        exc: MovieProviderError,
+        exc: ApiDomainError,
     ) -> JSONResponse:
         payload = ApiErrorResponse(
             code=exc.code,

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.core.enums import DataSourceMode, MovieStatus
+from app.core.exceptions import ApiDomainError
 from app.schemas.movies import (
     GenreListResponseSchema,
     MovieDetailSchema,
@@ -9,25 +10,11 @@ from app.schemas.movies import (
 )
 
 
-class MovieProviderError(Exception):
+class MovieProviderError(ApiDomainError):
     """Base domain exception for movie catalog providers."""
 
     code: str = "PROVIDER_ERROR"
     status_code: int = 502
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        code: str | None = None,
-        status_code: int | None = None,
-    ) -> None:
-        super().__init__(message)
-        self.message = message
-        if code is not None:
-            self.code = code
-        if status_code is not None:
-            self.status_code = status_code
 
 
 class ProviderDisabledError(MovieProviderError):

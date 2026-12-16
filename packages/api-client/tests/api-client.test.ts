@@ -220,4 +220,92 @@ describe("VistacineApiClient", () => {
       code: "API_ERROR",
     } satisfies Partial<ApiClientError>);
   });
+
+  it("serializes filters/pagination in listCities() and validates getCityBySlug()", async () => {
+    const sampleCityPayload = {
+      id: "city-mumbai",
+      slug: "mumbai",
+      name: "Mumbai",
+      country: { id: "country-in", iso_code: "IN", name: "India" },
+      state: { id: "state-mh", code: "MH", name: "Maharashtra" },
+      latitude: 19.07609,
+      longitude: 72.877426,
+      iana_timezone: "Asia/Kolkata",
+      is_active: true,
+      data_source: "fixture",
+      is_sample_fixture: true,
+      attribution: {
+        provider: "fixture",
+        required: false,
+        commercial_cleared: true,
+      },
+    };
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/cities/mumbai")) {
+        return new Response(JSON.stringify(sampleCityPayload), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          items: [sampleCityPayload],
+          pagination: {
+            page: 1,
+            page_size: 10,
+            total_items: 1,
+            total_pages: 1,
+            has_next: false,
+            has_previous: false,
+          },
+          data_source: "fixture",
+          attribution: {
+            provider: "fixture",
+            required: false,
+            commercial_cleared: true,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: mockFetch,
+    });
+
+    const listed = await client.listCities({
+      query: "Mumbai",
+      country: "in",
+      state: "MH",
+      timezone: "Asia/Kolkata",
+      activeOnly: false,
+      page: 1,
+      pageSize: 10,
+    });
+    expect(listed.items[0]?.slug).toBe("mumbai");
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/cities?q=Mumbai&country=IN&state=MH&timezone=Asia%2FKolkata&active_only=false&page=1&page_size=10",
+      expect.any(Object)
+    );
+
+    const detail = await client.getCityBySlug("mumbai");
+    expect(detail.iana_timezone).toBe("Asia/Kolkata");
+
+    await expect(client.getCityBySlug("Invalid Slug!")).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 400,
+      code: "INVALID_SLUG",
+    } satisfies Partial<ApiClientError>);
+
+    await expect(
+      client.listCities({ country: "INDIA" })
+    ).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 400,
+      code: "INVALID_QUERY_PARAMS",
+    } satisfies Partial<ApiClientError>);
+  });
 });

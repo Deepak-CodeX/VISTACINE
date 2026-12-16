@@ -14,6 +14,15 @@
 - `GET /api/v1/genres`
   - Returns `GenreListResponseSchema` (`items`, `data_source`).
 
+## City & Geographical Discovery Endpoints (Phase 3 Milestone 1)
+
+- `GET /api/v1/cities`
+  - Query parameters: `q`, `country` (`^[A-Za-z]{2}$`), `state`, `timezone` (canonical IANA identifier), `active_only` (`true`), `page` (`>=1`), `page_size` (`1..100`).
+  - Returns `CityListResponseSchema` (`items`, `pagination`, `data_source`, `attribution`).
+- `GET /api/v1/cities/{slug}`
+  - Validates canonical slug (`^[a-z0-9]+(?:-[a-z0-9]+)*$`).
+  - Returns `CitySchema` with nested `country`, optional `state`, `latitude`, `longitude`, canonical `iana_timezone`, and provenance metadata.
+
 ## Conventions
 
 - **Validation:** Request and response payloads are validated via Pydantic v2 schemas in `apps/api/app/schemas/` and matched by Zod contracts in `@vistacine/contracts`.

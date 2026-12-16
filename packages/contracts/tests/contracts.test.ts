@@ -4,9 +4,14 @@ import {
   BookingStatusSchema,
   CanonicalSeatIdSchema,
   CanonicalSlugSchema,
+  CityListResponseSchema,
+  CitySchema,
+  CountrySchema,
   DataSourceModeSchema,
   GenreSchema,
   HealthResponseSchema,
+  IanaTimezoneSchema,
+  IsoCountryCodeSchema,
   MovieDetailSchema,
   MovieListResponseSchema,
   MovieMediaSchema,
@@ -15,6 +20,7 @@ import {
   PersonCreditSchema,
   SeatCategorySchema,
   SeatStatusSchema,
+  StateRegionSchema,
   formatCanonicalSeatId,
 } from "../src/index";
 
@@ -202,6 +208,79 @@ describe("VISTACINÉ Phase 2 movie contracts", () => {
         ...sampleSummary,
         // missing required synopsis
       })
+    ).toThrow();
+  });
+});
+
+describe("VISTACINÉ Phase 3 city and geographical contracts", () => {
+  const sampleCity = {
+    id: "city-mumbai",
+    slug: "mumbai",
+    name: "Mumbai",
+    country: { id: "country-in", iso_code: "IN", name: "India" },
+    state: { id: "state-mh", code: "MH", name: "Maharashtra" },
+    latitude: 19.07609,
+    longitude: 72.877426,
+    iana_timezone: "Asia/Kolkata",
+    is_active: true,
+    data_source: "fixture",
+    is_sample_fixture: true,
+    attribution: {
+      provider: "fixture",
+      required: false,
+      commercial_cleared: true,
+    },
+  };
+
+  it("validates Country, StateRegion, City, and CityListResponse payloads", () => {
+    expect(IsoCountryCodeSchema.parse("IN")).toBe("IN");
+    expect(CountrySchema.parse(sampleCity.country).name).toBe("India");
+    expect(StateRegionSchema.parse(sampleCity.state).code).toBe("MH");
+    expect(IanaTimezoneSchema.parse("Europe/London")).toBe("Europe/London");
+
+    const parsedCity = CitySchema.parse(sampleCity);
+    expect(parsedCity.slug).toBe("mumbai");
+
+    const parsedWithoutState = CitySchema.parse({
+      ...sampleCity,
+      state: null,
+    });
+    expect(parsedWithoutState.state).toBeNull();
+
+    const list = CityListResponseSchema.parse({
+      items: [sampleCity],
+      pagination: {
+        page: 1,
+        page_size: 20,
+        total_items: 1,
+        total_pages: 1,
+        has_next: false,
+        has_previous: false,
+      },
+      data_source: "fixture",
+      attribution: {
+        provider: "fixture",
+        required: false,
+        commercial_cleared: true,
+      },
+    });
+    expect(list.items).toHaveLength(1);
+  });
+
+  it("rejects fixed offsets, invalid country codes, and out-of-range coordinates", () => {
+    expect(() => IanaTimezoneSchema.parse("+05:30")).toThrow();
+    expect(() => IanaTimezoneSchema.parse("UTC+5")).toThrow();
+    expect(() => IanaTimezoneSchema.parse("Etc/GMT+5")).toThrow();
+    expect(() => IsoCountryCodeSchema.parse("in")).toThrow();
+    expect(() => IsoCountryCodeSchema.parse("IND")).toThrow();
+    expect(() =>
+      CitySchema.parse({ ...sampleCity, latitude: 95 })
+    ).toThrow();
+    expect(() =>
+      CitySchema.parse({ ...sampleCity, longitude: -190 })
+    ).toThrow();
+    expect(() =>
+      CitySchema.parse({ ...sampleCity, slug: "../mumbai" })
     ).toThrow();
   });
 });

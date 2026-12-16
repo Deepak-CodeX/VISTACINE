@@ -1,11 +1,16 @@
 import {
   ApiErrorSchema,
   CanonicalSlugSchema,
+  CityListResponseSchema,
+  CitySchema,
   GenreListResponseSchema,
   HealthResponseSchema,
+  IsoCountryCodeSchema,
   MovieDetailSchema,
   MovieListResponseSchema,
   MovieStatusSchema,
+  type City,
+  type CityListResponse,
   type GenreListResponse,
   type HealthResponse,
   type MovieDetail,
@@ -48,12 +53,32 @@ export interface ListMoviesParams {
   pageSize?: number;
 }
 
+export interface ListCitiesParams {
+  query?: string;
+  country?: string;
+  state?: string;
+  timezone?: string;
+  activeOnly?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
 const ListMoviesParamsSchema = z.object({
   status: MovieStatusSchema.optional(),
   query: z.string().optional(),
   language: z.string().optional(),
   genre: z.string().optional(),
   city: z.string().optional(),
+  page: z.number().int().min(1).optional(),
+  pageSize: z.number().int().min(1).max(100).optional(),
+});
+
+const ListCitiesParamsSchema = z.object({
+  query: z.string().optional(),
+  country: IsoCountryCodeSchema.optional(),
+  state: z.string().optional(),
+  timezone: z.string().optional(),
+  activeOnly: z.boolean().optional(),
   page: z.number().int().min(1).optional(),
   pageSize: z.number().int().min(1).max(100).optional(),
 });
@@ -85,6 +110,42 @@ function buildMoviesQueryString(params?: ListMoviesParams): string {
   }
   if (city && city.trim() && city !== "all") {
     searchParams.set("city", city.trim());
+  }
+  if (page !== undefined) searchParams.set("page", String(page));
+  if (pageSize !== undefined) searchParams.set("page_size", String(pageSize));
+
+  const serialized = searchParams.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+function buildCitiesQueryString(params?: ListCitiesParams): string {
+  if (!params) {
+    return "";
+  }
+
+  const normalizedParams = {
+    ...params,
+    country: params.country ? params.country.trim().toUpperCase() : undefined,
+  };
+  const parsed = ListCitiesParamsSchema.safeParse(normalizedParams);
+  if (!parsed.success) {
+    throw new ApiClientError(
+      parsed.error.issues[0]?.message ?? "Invalid city filter parameters",
+      400,
+      "INVALID_QUERY_PARAMS"
+    );
+  }
+
+  const searchParams = new URLSearchParams();
+  const { query, country, state, timezone, activeOnly, page, pageSize } =
+    parsed.data;
+
+  if (query && query.trim()) searchParams.set("q", query.trim());
+  if (country) searchParams.set("country", country);
+  if (state && state.trim()) searchParams.set("state", state.trim());
+  if (timezone && timezone.trim()) searchParams.set("timezone", timezone.trim());
+  if (activeOnly !== undefined) {
+    searchParams.set("active_only", String(activeOnly));
   }
   if (page !== undefined) searchParams.set("page", String(page));
   if (pageSize !== undefined) searchParams.set("page_size", String(pageSize));
@@ -172,6 +233,30 @@ export class VistacineApiClient {
 
   async listGenres(init?: RequestInit): Promise<GenreListResponse> {
     return this.request("/api/v1/genres", GenreListResponseSchema, init);
+  }
+
+  async listCities(
+    params?: ListCitiesParams,
+    init?: RequestInit
+  ): Promise<CityListResponse> {
+    const qs = buildCitiesQueryString(params);
+    return this.request(`/api/v1/cities${qs}`, CityListResponseSchema, init);
+  }
+
+  async getCityBySlug(slug: string, init?: RequestInit): Promise<City> {
+    const parsedSlug = CanonicalSlugSchema.safeParse(slug);
+    if (!parsedSlug.success) {
+      throw new ApiClientError(
+        parsedSlug.error.issues[0]?.message ?? "Invalid city slug",
+        400,
+        "INVALID_SLUG"
+      );
+    }
+    return this.request(
+      `/api/v1/cities/${encodeURIComponent(parsedSlug.data)}`,
+      CitySchema,
+      init
+    );
   }
 }
 
