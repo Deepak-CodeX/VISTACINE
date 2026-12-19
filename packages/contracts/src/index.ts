@@ -79,3 +79,4 @@ export type ApiError = z.infer<typeof ApiErrorSchema>;
 
 export * from "./movies";
 export * from "./geography";
+export * from "./venues";

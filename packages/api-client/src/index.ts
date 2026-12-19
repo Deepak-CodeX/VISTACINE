@@ -1,21 +1,35 @@
 import {
   ApiErrorSchema,
   CanonicalSlugSchema,
+  CinemaChainListResponseSchema,
+  CinemaChainSchema,
   CityListResponseSchema,
   CitySchema,
+  ExhibitionFormatCodeSchema,
   GenreListResponseSchema,
   HealthResponseSchema,
   IsoCountryCodeSchema,
   MovieDetailSchema,
   MovieListResponseSchema,
   MovieStatusSchema,
+  VenueDetailSchema,
+  VenueFacilityCodeSchema,
+  VenueListResponseSchema,
+  VenueOperatingStatusSchema,
+  type CinemaChain,
+  type CinemaChainListResponse,
   type City,
   type CityListResponse,
+  type ExhibitionFormatCode,
   type GenreListResponse,
   type HealthResponse,
   type MovieDetail,
   type MovieListResponse,
   type MovieStatus,
+  type VenueDetail,
+  type VenueFacilityCode,
+  type VenueListResponse,
+  type VenueOperatingStatus,
 } from "@vistacine/contracts";
 import { z } from "zod";
 
@@ -63,6 +77,29 @@ export interface ListCitiesParams {
   pageSize?: number;
 }
 
+export interface ListChainsParams {
+  query?: string;
+  country?: string;
+  activeOnly?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ListVenuesParams {
+  query?: string;
+  city?: string;
+  country?: string;
+  chain?: string;
+  independentOnly?: boolean;
+  format?: ExhibitionFormatCode;
+  facility?: VenueFacilityCode;
+  accessibleOnly?: boolean;
+  status?: VenueOperatingStatus;
+  activeOnly?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
 const ListMoviesParamsSchema = z.object({
   status: MovieStatusSchema.optional(),
   query: z.string().optional(),
@@ -82,6 +119,33 @@ const ListCitiesParamsSchema = z.object({
   page: z.number().int().min(1).optional(),
   pageSize: z.number().int().min(1).max(100).optional(),
 });
+
+const ListChainsParamsSchema = z.object({
+  query: z.string().optional(),
+  country: IsoCountryCodeSchema.optional(),
+  activeOnly: z.boolean().optional(),
+  page: z.number().int().min(1).optional(),
+  pageSize: z.number().int().min(1).max(100).optional(),
+});
+
+const ListVenuesParamsSchema = z
+  .object({
+    query: z.string().optional(),
+    city: CanonicalSlugSchema.optional(),
+    country: IsoCountryCodeSchema.optional(),
+    chain: CanonicalSlugSchema.optional(),
+    independentOnly: z.boolean().optional(),
+    format: ExhibitionFormatCodeSchema.optional(),
+    facility: VenueFacilityCodeSchema.optional(),
+    accessibleOnly: z.boolean().optional(),
+    status: VenueOperatingStatusSchema.optional(),
+    activeOnly: z.boolean().optional(),
+    page: z.number().int().min(1).optional(),
+    pageSize: z.number().int().min(1).max(100).optional(),
+  })
+  .refine((val) => !(val.independentOnly && val.chain), {
+    message: "Cannot combine chain filter with independentOnly=true",
+  });
 
 function buildMoviesQueryString(params?: ListMoviesParams): string {
   if (!params) {
@@ -147,6 +211,93 @@ function buildCitiesQueryString(params?: ListCitiesParams): string {
   if (activeOnly !== undefined) {
     searchParams.set("active_only", String(activeOnly));
   }
+  if (page !== undefined) searchParams.set("page", String(page));
+  if (pageSize !== undefined) searchParams.set("page_size", String(pageSize));
+
+  const serialized = searchParams.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+function buildChainsQueryString(params?: ListChainsParams): string {
+  if (!params) {
+    return "";
+  }
+
+  const normalizedParams = {
+    ...params,
+    country: params.country ? params.country.trim().toUpperCase() : undefined,
+  };
+  const parsed = ListChainsParamsSchema.safeParse(normalizedParams);
+  if (!parsed.success) {
+    throw new ApiClientError(
+      parsed.error.issues[0]?.message ?? "Invalid cinema chain filter parameters",
+      400,
+      "INVALID_QUERY_PARAMS"
+    );
+  }
+
+  const searchParams = new URLSearchParams();
+  const { query, country, activeOnly, page, pageSize } = parsed.data;
+  if (query && query.trim()) searchParams.set("q", query.trim());
+  if (country) searchParams.set("country", country);
+  if (activeOnly !== undefined) searchParams.set("active_only", String(activeOnly));
+  if (page !== undefined) searchParams.set("page", String(page));
+  if (pageSize !== undefined) searchParams.set("page_size", String(pageSize));
+
+  const serialized = searchParams.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+function buildVenuesQueryString(params?: ListVenuesParams): string {
+  if (!params) {
+    return "";
+  }
+
+  const normalizedParams = {
+    ...params,
+    city: params.city && params.city.trim() ? params.city.trim().toLowerCase() : undefined,
+    country: params.country ? params.country.trim().toUpperCase() : undefined,
+    chain: params.chain && params.chain.trim() ? params.chain.trim().toLowerCase() : undefined,
+  };
+  const parsed = ListVenuesParamsSchema.safeParse(normalizedParams);
+  if (!parsed.success) {
+    throw new ApiClientError(
+      parsed.error.issues[0]?.message ?? "Invalid venue filter parameters",
+      400,
+      "INVALID_QUERY_PARAMS"
+    );
+  }
+
+  const searchParams = new URLSearchParams();
+  const {
+    query,
+    city,
+    country,
+    chain,
+    independentOnly,
+    format,
+    facility,
+    accessibleOnly,
+    status,
+    activeOnly,
+    page,
+    pageSize,
+  } = parsed.data;
+
+  if (query && query.trim()) searchParams.set("q", query.trim());
+  if (city) searchParams.set("city", city);
+  if (country) searchParams.set("country", country);
+  if (chain) searchParams.set("chain", chain);
+  if (independentOnly !== undefined) {
+    searchParams.set("independent_only", String(independentOnly));
+  }
+  if (format) searchParams.set("format", format);
+  if (facility) searchParams.set("facility", facility);
+  if (accessibleOnly !== undefined) {
+    searchParams.set("accessible_only", String(accessibleOnly));
+  }
+  if (status) searchParams.set("status", status);
+  if (activeOnly !== undefined) searchParams.set("active_only", String(activeOnly));
   if (page !== undefined) searchParams.set("page", String(page));
   if (pageSize !== undefined) searchParams.set("page_size", String(pageSize));
 
@@ -255,6 +406,58 @@ export class VistacineApiClient {
     return this.request(
       `/api/v1/cities/${encodeURIComponent(parsedSlug.data)}`,
       CitySchema,
+      init
+    );
+  }
+
+  async listChains(
+    params?: ListChainsParams,
+    init?: RequestInit
+  ): Promise<CinemaChainListResponse> {
+    const qs = buildChainsQueryString(params);
+    return this.request(
+      `/api/v1/chains${qs}`,
+      CinemaChainListResponseSchema,
+      init
+    );
+  }
+
+  async getChainBySlug(slug: string, init?: RequestInit): Promise<CinemaChain> {
+    const parsedSlug = CanonicalSlugSchema.safeParse(slug);
+    if (!parsedSlug.success) {
+      throw new ApiClientError(
+        parsedSlug.error.issues[0]?.message ?? "Invalid cinema chain slug",
+        400,
+        "INVALID_SLUG"
+      );
+    }
+    return this.request(
+      `/api/v1/chains/${encodeURIComponent(parsedSlug.data)}`,
+      CinemaChainSchema,
+      init
+    );
+  }
+
+  async listVenues(
+    params?: ListVenuesParams,
+    init?: RequestInit
+  ): Promise<VenueListResponse> {
+    const qs = buildVenuesQueryString(params);
+    return this.request(`/api/v1/venues${qs}`, VenueListResponseSchema, init);
+  }
+
+  async getVenueBySlug(slug: string, init?: RequestInit): Promise<VenueDetail> {
+    const parsedSlug = CanonicalSlugSchema.safeParse(slug);
+    if (!parsedSlug.success) {
+      throw new ApiClientError(
+        parsedSlug.error.issues[0]?.message ?? "Invalid venue slug",
+        400,
+        "INVALID_SLUG"
+      );
+    }
+    return this.request(
+      `/api/v1/venues/${encodeURIComponent(parsedSlug.data)}`,
+      VenueDetailSchema,
       init
     );
   }

@@ -83,10 +83,23 @@ Retrieve full city geographical metadata by canonical slug (`^[a-z0-9]+(?:-[a-z0
 ### Typed Frontend Client (`@vistacine/api-client`)
 - `client.listCities({ query?, country?, state?, timezone?, activeOnly?, page?, pageSize? })`
 - `client.getCityBySlug(slug)`
+- `client.listChains({ query?, country?, activeOnly?, page?, pageSize? })`
+- `client.getChainBySlug(slug)`
+- `client.listVenues({ query?, city?, country?, chain?, independentOnly?, format?, facility?, accessibleOnly?, status?, activeOnly?, page?, pageSize? })`
+- `client.getVenueBySlug(slug)`
 
-## Planned Endpoints (Milestones 2–5)
+## Implemented Endpoints (Milestone 2)
 
-- `GET /api/v1/chains` (Cinema chains)
-- `GET /api/v1/venues` & `GET /api/v1/venues/{slug}` (Venues filtered by city, format, chain, search)
+### 3. `GET /api/v1/chains` & `GET /api/v1/chains/{slug}`
+- Lists active or all `CinemaChainSchema` records filtered by `q`, `country` (`^[A-Za-z]{2}$`), and `active_only` with pagination (`page`, `page_size`).
+- Detail endpoint validates canonical slug and omits internal `support_email`.
+
+### 4. `GET /api/v1/venues` & `GET /api/v1/venues/{slug}`
+- Lists `VenueSummarySchema` records filtered by `q`, `city`, `country`, `chain`, `independent_only`, `format` (`ExhibitionFormatCode`), `facility` (`VenueFacilityCode`), `accessible_only`, `status` (`VenueOperatingStatus`), and `active_only` with pagination.
+- Rejects contradictory `chain` + `independent_only=true` or malformed slug filters with `400 INVALID_FILTER`.
+- Detail endpoint returns `VenueDetailSchema` including nested `city`, optional `chain`, `supported_formats`, `facilities`, `address_line2`, `postal_code`, `phone_number`, `website_url`, `last_synced_at`, and attribution.
+
+## Planned Endpoints (Milestones 3–5)
+
 - `GET /api/v1/venues/{slug}/auditoriums` (Auditorium & seat-topology summaries)
 - `GET /api/v1/screenings` (Screenings filtered by movie, city, venue, local date, language, format — returning UTC timestamps + venue IANA timezone)

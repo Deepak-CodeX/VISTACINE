@@ -1,7 +1,7 @@
 # VISTACINÉ — Phase 3 Database Schema
 
-**Migration Head:** `20261217_0002` (Revises `20261212_0001`)  
-**Migration File:** `apps/api/migrations/versions/20261217_0002_phase3_city_geography.py`
+**Migration Head:** `20261219_0003` (Revises `20261217_0002`)  
+**Migration Files:** `20261217_0002_phase3_city_geography.py`, `20261219_0003_phase3_cinema_chains_venues.py`
 
 ## 1. Implemented Tables (Milestone 1)
 
@@ -45,6 +45,38 @@
 
 - Composite unique constraint: `uq_cities_external_provider_external_id (external_provider, external_id)`.
 - Composite index: `ix_cities_country_active_name (country_id, is_active, name)`.
+
+## 1B. Implemented Tables (Milestone 2)
+
+### `cinema_chains`
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `Uuid` | `PK` | UUID primary key |
+| `headquarters_country_id` | `Uuid` | `NULL`, `FK countries.id ON DELETE SET NULL`, `INDEX` | Optional HQ country |
+| `slug` | `String(120)` | `NOT NULL`, `UNIQUE`, `INDEX` | Canonical chain slug |
+| `name` | `String(160)` | `NOT NULL`, `UNIQUE`, `INDEX` | Brand / exhibitor name |
+| `legal_name` | `String(200)` | `NULL` | Registered entity name |
+| `website_url` / `support_email` | `String(512)` / `String(254)` | `NULL` | Validated `http(s)` URL; `support_email` stays internal |
+| `is_active` | `Boolean` | `NOT NULL`, `INDEX` | Chain visibility status |
+| `data_source` / `external_provider` / `external_id` / `is_sample_fixture` | `String` / `Boolean` | `CHECK data_source IN ('fixture', 'tmdb', 'operator')`, `UQ (external_provider, external_id)` | Provenance & deduplication |
+
+### `venues`
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `Uuid` | `PK` | UUID primary key |
+| `city_id` | `Uuid` | `NOT NULL`, `FK cities.id ON DELETE RESTRICT`, `INDEX` | Owning geographical city |
+| `chain_id` | `Uuid` | `NULL`, `FK cinema_chains.id ON DELETE RESTRICT`, `INDEX` | `NULL` denotes an independent cinema |
+| `slug` | `String(160)` | `NOT NULL`, `UNIQUE`, `INDEX` | Canonical URL slug |
+| `name` | `String(200)` | `NOT NULL`, `INDEX` | Venue display name |
+| `operating_status` | `String(32)` | `NOT NULL`, `INDEX`, `CHECK IN ('active','coming_soon','temporarily_closed','inactive')` | Current venue status |
+| `address_line1` / `address_line2` / `district` / `postal_code` | `String` | `address_line1 NOT NULL`, `district INDEX` | Structured street & neighbourhood address |
+| `latitude` / `longitude` | `Numeric(9, 6)` | `NULL`, `CHECK [-90,90]` / `[-180,180]` | Optional precise coordinates |
+| `iana_timezone` | `String(64)` | `NOT NULL`, `INDEX` | Canonical IANA TZ validated via `ZoneInfo` |
+| `data_source` / `external_provider` / `external_id` / `is_sample_fixture` / `last_synced_at` | `String` / `Boolean` / `DateTime(tz=True)` | `CHECK data_source`, `UQ (external_provider, external_id)` | Provenance & sync timestamp |
+
+### `venue_formats` & `venue_facilities`
+- **`venue_formats`**: `(id PK, venue_id FK venues.id ON DELETE CASCADE, format_code CHECK IN ('standard_2d','imax','dolby_cinema','4dx','luxe','directors_salon','laser_projection'), display_name)`, unique per `(venue_id, format_code)`.
+- **`venue_facilities`**: `(id PK, venue_id FK venues.id ON DELETE CASCADE, facility_code CHECK IN ('wheelchair_access','companion_seating','assistive_listening','closed_captioning','elevators','valet_parking','accessible_parking','gourmet_lounge','recliner_seating','fnb_service'), display_name, details, is_accessible_feature)`, unique per `(venue_id, facility_code)`.
 
 ## 2. Deletion Policies & Referential Integrity
 

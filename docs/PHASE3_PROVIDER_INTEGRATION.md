@@ -6,7 +6,7 @@ VISTACINÉ never represents development fixtures as live cinema inventory, never
 
 ## 2. Geographical & Venue Provenance Fields
 
-Every persisted geographical record (`City`) carries explicit provenance metadata carried through to API responses:
+Every persisted geographical and exhibitor record (`City`, `CinemaChain`, `Venue`) carries explicit provenance metadata carried through to API responses (`Venue` also tracks `last_synced_at`):
 
 | Field | Purpose | Milestone 1 Default / Usage |
 | :--- | :--- | :--- |

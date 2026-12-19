@@ -1,4 +1,5 @@
 import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
@@ -15,6 +16,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from app.core.enums import DataSourceMode
 from app.core.timezone import validate_iana_timezone
 from app.models.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.venue import Venue
 
 
 class Country(Base, TimestampMixin):
@@ -107,6 +111,10 @@ class City(Base, TimestampMixin):
 
     country: Mapped[Country] = relationship(back_populates="cities")
     state: Mapped[StateRegion | None] = relationship(back_populates="cities")
+    venues: Mapped[list["Venue"]] = relationship(
+        back_populates="city",
+        passive_deletes="all",
+    )
 
     @validates("iana_timezone")
     def _validate_tz(self, _key: str, value: str) -> str:

@@ -1,7 +1,7 @@
 # VISTACINÉ — Phase 3 Architecture (Theatre Discovery & Venue Intelligence)
 
 **Branch:** `feature/phase-3-theatre-discovery`  
-**Status:** Milestone 1 Implemented; Milestones 2–6 Planned
+**Status:** Milestones 1–2 Implemented; Milestones 3–6 Planned
 
 ## 1. Architectural Overview
 
@@ -10,7 +10,7 @@ Phase 3 extends VISTACINÉ's modular monolith (`apps/api`, `apps/web`, `packages
 | Milestone | Scope | Implementation Status |
 | :--- | :--- | :--- |
 | **Milestone 1** | City & Geographical Domain (`Country`, `StateRegion`, `City`, IANA TZ validation, `/api/v1/cities`) | **Implemented** |
-| **Milestone 2** | Cinema Chain & Venue Domain (`CinemaChain`, `Venue`, facilities, supported formats, operating status) | Planned |
+| **Milestone 2** | Cinema Chain & Venue Domain (`CinemaChain`, `Venue`, facilities, supported formats, operating status) | **Implemented** |
 | **Milestone 3** | Auditorium & Seating Architecture (`Auditorium`, `Seat` row/col/category/accessibility topology) | Planned |
 | **Milestone 4** | Screening Schedule Engine (`Screening`, UTC instants, venue IANA TZ conversion, DST safety, overlap prevention) | Planned |
 | **Milestone 5** | Backend & Frontend Integration (remaining theatre/screening routes, Server Component pages, interactive filters) | Planned |
@@ -32,6 +32,18 @@ Phase 3 extends VISTACINÉ's modular monolith (`apps/api`, `apps/web`, `packages
 ### Shared Contracts & Typed Client (`packages/`)
 - **`@vistacine/contracts` (`packages/contracts/src/geography.ts`):** `IsoCountryCodeSchema`, `IanaTimezoneSchema`, `CountrySchema`, `StateRegionSchema`, `CitySchema`, `CityListResponseSchema`.
 - **`@vistacine/api-client` (`packages/api-client/src/index.ts`):** `VistacineApiClient.listCities(params)` and `VistacineApiClient.getCityBySlug(slug)` with client-side parameter validation, uppercase ISO country normalization, URL encoding, Zod response validation, and typed `ApiClientError`.
+
+## 2B. Implemented Milestone 2 Module Boundaries (CinemaChain & Venue Domain)
+
+### Domain & Persistence (`apps/api`)
+- **Models (`app/models/venue.py`):** Normalized relational hierarchy:
+  - `CinemaChain` (`cinema_chains`) with optional `headquarters_country_id` (`ON DELETE SET NULL`), safe `website_url` validation, and `ON DELETE RESTRICT` when referenced by active `Venue` rows.
+  - `Venue` (`venues`) belonging to a `City` (`city_id NOT NULL ON DELETE RESTRICT`) and optionally a `CinemaChain` (`nullable chain_id ON DELETE RESTRICT`, supporting both chain multiplexes and independent cinemas via `is_independent`). Enforces canonical IANA timezone validation (`validate_iana_timezone`), WGS-84 coordinate bounds, `VenueOperatingStatus` checks, safe URL/image path validation (`app/core/urls.py`), and `last_synced_at` provenance timestamps.
+  - `VenueFormat` (`venue_formats`) & `VenueFacility` (`venue_facilities`): normalized child tables (`ON DELETE CASCADE`) enforcing validated `ExhibitionFormatCode` and `VenueFacilityCode` enums with per-venue uniqueness.
+- **Repository & Service (`app/repositories/venue_repository.py`, `app/services/venue_service.py`):**
+  - `CinemaChainRepository` & `VenueRepository` query PostgreSQL/SQLAlchemy directly without hardcoded production venues, using `joinedload` for parent M:1 entities and `selectinload` for `supported_formats` and `facilities` to eliminate N+1 queries and pagination row multiplication.
+  - `VenueService` validates slugs and mutually exclusive filters (`chain` + `independent_only=true` -> `400 INVALID_FILTER`), maps internal database fields cleanly (omitting internal `support_email`), and converts `SQLAlchemyError` to `503 DATABASE_UNAVAILABLE`.
+- **Shared Contracts & Typed Client:** `@vistacine/contracts` (`packages/contracts/src/venues.ts`) and `@vistacine/api-client` (`listChains`, `getChainBySlug`, `listVenues`, `getVenueBySlug`).
 
 ## 3. Target Data Flow for Subsequent Milestones (2–4)
 

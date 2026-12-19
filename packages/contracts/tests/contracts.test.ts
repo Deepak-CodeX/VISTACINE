@@ -4,10 +4,13 @@ import {
   BookingStatusSchema,
   CanonicalSeatIdSchema,
   CanonicalSlugSchema,
+  CinemaChainListResponseSchema,
+  CinemaChainSchema,
   CityListResponseSchema,
   CitySchema,
   CountrySchema,
   DataSourceModeSchema,
+  ExhibitionFormatCodeSchema,
   GenreSchema,
   HealthResponseSchema,
   IanaTimezoneSchema,
@@ -21,6 +24,10 @@ import {
   SeatCategorySchema,
   SeatStatusSchema,
   StateRegionSchema,
+  VenueDetailSchema,
+  VenueFacilityCodeSchema,
+  VenueListResponseSchema,
+  VenueOperatingStatusSchema,
   formatCanonicalSeatId,
 } from "../src/index";
 
@@ -281,6 +288,147 @@ describe("VISTACINÉ Phase 3 city and geographical contracts", () => {
     ).toThrow();
     expect(() =>
       CitySchema.parse({ ...sampleCity, slug: "../mumbai" })
+    ).toThrow();
+  });
+});
+
+describe("VISTACINÉ Phase 3 Milestone 2 cinema chain & venue contracts", () => {
+  const sampleCity = {
+    id: "city-mumbai",
+    slug: "mumbai",
+    name: "Mumbai",
+    country: { id: "country-in", iso_code: "IN", name: "India" },
+    state: { id: "state-mh", code: "MH", name: "Maharashtra" },
+    latitude: 19.07609,
+    longitude: 72.877426,
+    iana_timezone: "Asia/Kolkata",
+    is_active: true,
+    data_source: "operator",
+    is_sample_fixture: false,
+  };
+
+  const sampleChain = {
+    id: "chain-01",
+    slug: "vistacine-cinemas",
+    name: "VISTACINÉ Cinemas",
+    legal_name: "Vistacine Exhibition Pvt Ltd",
+    website_url: "https://vistacine.example.com",
+    headquarters_country: sampleCity.country,
+    is_active: true,
+    data_source: "operator",
+    is_sample_fixture: false,
+  };
+
+  const sampleVenueSummary = {
+    id: "venue-01",
+    slug: "vistacine-palais-colaba",
+    name: "VISTACINÉ Palais Colaba",
+    operating_status: "active",
+    city: sampleCity,
+    chain: sampleChain,
+    is_independent: false,
+    district: "South Mumbai",
+    address_line1: "Heritage Promenade, Colaba",
+    latitude: 18.9067,
+    longitude: 72.8147,
+    iana_timezone: "Asia/Kolkata",
+    image_url: "/cinemas/palais-colaba.svg",
+    signature_feature: "Restored Art Deco foyer",
+    supported_formats: [{ format_code: "imax", display_name: "IMAX" }],
+    facilities: [
+      {
+        facility_code: "wheelchair_access",
+        display_name: "Wheelchair Access",
+        details: "Step-free lift access",
+        is_accessible_feature: true,
+      },
+    ],
+    data_source: "operator",
+    external_provider: "operator",
+    is_sample_fixture: false,
+    last_synced_at: "2026-12-19T12:00:00Z",
+  };
+
+  it("validates CinemaChain, VenueDetail, and VenueListResponse payloads", () => {
+    expect(VenueOperatingStatusSchema.options).toEqual([
+      "active",
+      "coming_soon",
+      "temporarily_closed",
+      "inactive",
+    ]);
+    expect(ExhibitionFormatCodeSchema.options).toContain("imax");
+    expect(VenueFacilityCodeSchema.options).toContain("wheelchair_access");
+
+    expect(CinemaChainSchema.parse(sampleChain).slug).toBe("vistacine-cinemas");
+    expect(
+      CinemaChainListResponseSchema.parse({
+        items: [sampleChain],
+        pagination: {
+          page: 1,
+          page_size: 20,
+          total_items: 1,
+          total_pages: 1,
+          has_next: false,
+          has_previous: false,
+        },
+        data_source: "operator",
+        attribution: {
+          provider: "operator",
+          required: false,
+          commercial_cleared: true,
+        },
+      }).items
+    ).toHaveLength(1);
+
+    const independentDetail = VenueDetailSchema.parse({
+      ...sampleVenueSummary,
+      chain: null,
+      is_independent: true,
+      address_line2: "Level 2",
+      postal_code: "400005",
+      phone_number: "+91-22-5550-0100",
+      website_url: "https://vistacine.example.com/venues/colaba",
+    });
+    expect(independentDetail.is_independent).toBe(true);
+
+    const list = VenueListResponseSchema.parse({
+      items: [sampleVenueSummary],
+      pagination: {
+        page: 1,
+        page_size: 20,
+        total_items: 1,
+        total_pages: 1,
+        has_next: false,
+        has_previous: false,
+      },
+      data_source: "operator",
+      attribution: {
+        provider: "operator",
+        required: false,
+        commercial_cleared: true,
+      },
+    });
+    expect(list.items[0]?.supported_formats[0]?.format_code).toBe("imax");
+  });
+
+  it("rejects invalid statuses, unsupported formats, and fixed timezone offsets", () => {
+    expect(() =>
+      VenueDetailSchema.parse({
+        ...sampleVenueSummary,
+        operating_status: "permanently_deleted",
+      })
+    ).toThrow();
+    expect(() =>
+      VenueDetailSchema.parse({
+        ...sampleVenueSummary,
+        iana_timezone: "+05:30",
+      })
+    ).toThrow();
+    expect(() =>
+      VenueDetailSchema.parse({
+        ...sampleVenueSummary,
+        supported_formats: [{ format_code: "hologram_9d", display_name: "9D" }],
+      })
     ).toThrow();
   });
 });

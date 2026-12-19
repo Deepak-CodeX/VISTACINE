@@ -23,6 +23,19 @@
   - Validates canonical slug (`^[a-z0-9]+(?:-[a-z0-9]+)*$`).
   - Returns `CitySchema` with nested `country`, optional `state`, `latitude`, `longitude`, canonical `iana_timezone`, and provenance metadata.
 
+## CinemaChain & Venue Discovery Endpoints (Phase 3 Milestone 2)
+
+- `GET /api/v1/chains`
+  - Query parameters: `q`, `country` (`^[A-Za-z]{2}$`), `active_only` (`true`), `page` (`>=1`), `page_size` (`1..100`).
+  - Returns `CinemaChainListResponseSchema` (internal `support_email` omitted).
+- `GET /api/v1/chains/{slug}`
+  - Returns `CinemaChainSchema` by canonical slug.
+- `GET /api/v1/venues`
+  - Query parameters: `q`, `city`, `country` (`^[A-Za-z]{2}$`), `chain`, `independent_only` (`false`), `format` (`ExhibitionFormatCode`), `facility` (`VenueFacilityCode`), `accessible_only` (`false`), `status` (`VenueOperatingStatus`), `active_only` (`true`), `page` (`>=1`), `page_size` (`1..100`).
+  - Returns `VenueListResponseSchema`.
+- `GET /api/v1/venues/{slug}`
+  - Returns `VenueDetailSchema` including nested `city`, optional `chain`, `supported_formats`, `facilities`, `last_synced_at`, and attribution.
+
 ## Conventions
 
 - **Validation:** Request and response payloads are validated via Pydantic v2 schemas in `apps/api/app/schemas/` and matched by Zod contracts in `@vistacine/contracts`.

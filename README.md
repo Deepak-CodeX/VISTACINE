@@ -1,7 +1,7 @@
 # VISTACINÉ
 
 **Document ID:** `VST-ARCH-001`  
-**Status:** Phase 2 Complete · Phase 3 Milestone 1 Complete (`feature/phase-3-theatre-discovery`)
+**Status:** Phase 2 Complete · Phase 3 Milestones 1–2 Complete (`feature/phase-3-theatre-discovery`)
 
 VISTACINÉ is a cinema discovery, exhibition, and transactional ticket booking platform combining a fast, accessible conventional interface with an optional 3D auditorium experience.
 

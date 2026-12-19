@@ -308,4 +308,166 @@ describe("VistacineApiClient", () => {
       code: "INVALID_QUERY_PARAMS",
     } satisfies Partial<ApiClientError>);
   });
+
+  it("serializes filters in listChains/listVenues and validates detail responses", async () => {
+    const sampleCity = {
+      id: "city-mumbai",
+      slug: "mumbai",
+      name: "Mumbai",
+      country: { id: "country-in", iso_code: "IN", name: "India" },
+      state: { id: "state-mh", code: "MH", name: "Maharashtra" },
+      latitude: 19.07609,
+      longitude: 72.877426,
+      iana_timezone: "Asia/Kolkata",
+      is_active: true,
+      data_source: "operator",
+      is_sample_fixture: false,
+    };
+    const sampleChain = {
+      id: "chain-01",
+      slug: "vistacine-cinemas",
+      name: "VISTACINÉ Cinemas",
+      legal_name: "Vistacine Exhibition Pvt Ltd",
+      website_url: "https://vistacine.example.com",
+      headquarters_country: sampleCity.country,
+      is_active: true,
+      data_source: "operator",
+      is_sample_fixture: false,
+    };
+    const sampleVenue = {
+      id: "venue-01",
+      slug: "vistacine-palais-colaba",
+      name: "VISTACINÉ Palais Colaba",
+      operating_status: "active",
+      city: sampleCity,
+      chain: sampleChain,
+      is_independent: false,
+      district: "South Mumbai",
+      address_line1: "Heritage Promenade, Colaba",
+      latitude: 18.9067,
+      longitude: 72.8147,
+      iana_timezone: "Asia/Kolkata",
+      image_url: "/cinemas/palais-colaba.svg",
+      signature_feature: "Restored Art Deco foyer",
+      supported_formats: [{ format_code: "imax", display_name: "IMAX" }],
+      facilities: [
+        {
+          facility_code: "wheelchair_access",
+          display_name: "Wheelchair Access",
+          details: "Step-free lifts",
+          is_accessible_feature: true,
+        },
+      ],
+      data_source: "operator",
+      external_provider: "operator",
+      is_sample_fixture: false,
+      last_synced_at: "2026-12-19T12:00:00Z",
+    };
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/chains/vistacine-cinemas")) {
+        return new Response(JSON.stringify(sampleChain), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("/api/v1/chains")) {
+        return new Response(
+          JSON.stringify({
+            items: [sampleChain],
+            pagination: {
+              page: 1,
+              page_size: 10,
+              total_items: 1,
+              total_pages: 1,
+              has_next: false,
+              has_previous: false,
+            },
+            data_source: "operator",
+            attribution: {
+              provider: "operator",
+              required: false,
+              commercial_cleared: true,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/v1/venues/vistacine-palais-colaba")) {
+        return new Response(
+          JSON.stringify({
+            ...sampleVenue,
+            address_line2: "Level 2",
+            postal_code: "400005",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          items: [sampleVenue],
+          pagination: {
+            page: 1,
+            page_size: 10,
+            total_items: 1,
+            total_pages: 1,
+            has_next: false,
+            has_previous: false,
+          },
+          data_source: "operator",
+          attribution: {
+            provider: "operator",
+            required: false,
+            commercial_cleared: true,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: mockFetch,
+    });
+
+    const chains = await client.listChains({ country: "in", activeOnly: true });
+    expect(chains.items[0]?.slug).toBe("vistacine-cinemas");
+
+    const chainDetail = await client.getChainBySlug("vistacine-cinemas");
+    expect(chainDetail.name).toBe("VISTACINÉ Cinemas");
+
+    const venues = await client.listVenues({
+      city: "MUMBAI",
+      country: "in",
+      format: "imax",
+      facility: "wheelchair_access",
+      accessibleOnly: true,
+      status: "active",
+      page: 1,
+      pageSize: 10,
+    });
+    expect(venues.items[0]?.slug).toBe("vistacine-palais-colaba");
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/venues?city=mumbai&country=IN&format=imax&facility=wheelchair_access&accessible_only=true&status=active&page=1&page_size=10",
+      expect.any(Object)
+    );
+
+    const venueDetail = await client.getVenueBySlug("vistacine-palais-colaba");
+    expect(venueDetail.postal_code).toBe("400005");
+
+    await expect(
+      client.listVenues({ chain: "vistacine-cinemas", independentOnly: true })
+    ).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 400,
+      code: "INVALID_QUERY_PARAMS",
+    } satisfies Partial<ApiClientError>);
+
+    await expect(client.getVenueBySlug("Invalid Slug!")).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 400,
+      code: "INVALID_SLUG",
+    } satisfies Partial<ApiClientError>);
+  });
 });
