@@ -20,7 +20,10 @@
     "test:js": "npm run test --workspaces --if-present",
     "test:api": "uv run --directory apps/api pytest",
     "lint:api": "uv run --directory apps/api ruff check app tests",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "git:preflight": "node scripts/git/preflight.mjs",
+    "git:sync": "node scripts/git/sync.mjs",
+    "git:verify-remote": "node scripts/git/verify-remote.mjs"
   },
   "devDependencies": {
     "typescript": "^5",
