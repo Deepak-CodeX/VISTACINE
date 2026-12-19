@@ -87,3 +87,9 @@ class VenueFacilityCode(StrEnum):
     GOURMET_LOUNGE = "gourmet_lounge"
     RECLINER_SEATING = "recliner_seating"
     FNB_SERVICE = "fnb_service"
+
+
+class AuditoriumSection(StrEnum):
+    ORCHESTRA = "orchestra"
+    MEZZANINE = "mezzanine"
+    BALCONY = "balcony"

@@ -26,6 +26,7 @@ from app.core.urls import validate_safe_url_or_asset_path
 from app.models.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from app.models.auditorium import Auditorium
     from app.models.geography import City, Country
 
 _DATA_SOURCE_SQL = ", ".join(f"'{m.value}'" for m in DataSourceMode)
@@ -167,6 +168,11 @@ class Venue(Base, TimestampMixin):
         cascade="all, delete-orphan",
         passive_deletes=True,
         order_by="VenueFacility.facility_code",
+    )
+    auditoriums: Mapped[list["Auditorium"]] = relationship(
+        back_populates="venue",
+        passive_deletes="all",
+        order_by="Auditorium.screen_number",
     )
 
     @property

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   AttributionInfoSchema,
+  AuditoriumDetailSchema,
+  AuditoriumListResponseSchema,
+  AuditoriumSectionSchema,
   BookingStatusSchema,
   CanonicalSeatIdSchema,
   CanonicalSlugSchema,
@@ -22,6 +25,7 @@ import {
   MovieSummarySchema,
   PersonCreditSchema,
   SeatCategorySchema,
+  SeatSchema,
   SeatStatusSchema,
   StateRegionSchema,
   VenueDetailSchema,
@@ -429,6 +433,96 @@ describe("VISTACINÉ Phase 3 Milestone 2 cinema chain & venue contracts", () => 
         ...sampleVenueSummary,
         supported_formats: [{ format_code: "hologram_9d", display_name: "9D" }],
       })
+    ).toThrow();
+  });
+});
+
+describe("VISTACINÉ Phase 3 Milestone 3 auditorium & seating contracts", () => {
+  const sampleSeat = {
+    id: "seat-a01",
+    seat_code: "A-01",
+    row_label: "A",
+    seat_number: 1,
+    row_index: 0,
+    col_index: 0,
+    section: "orchestra",
+    seat_category: "accessible",
+    is_accessible: true,
+    companion_seat_code: "A-02",
+    is_aisle_left: true,
+    is_aisle_right: false,
+    is_active: true,
+  };
+
+  const sampleAuditoriumSummary = {
+    id: "audi-01",
+    venue_id: "venue-01",
+    venue_slug: "vistacine-palais-colaba",
+    slug: "screen-1",
+    screen_number: 1,
+    name: "Screen 1 · IMAX",
+    primary_format: "imax",
+    operating_status: "active",
+    declared_capacity: 1,
+    layout_rows: 1,
+    layout_columns: 2,
+    has_balcony: false,
+    projection_system: "4K Dual Laser",
+    audio_system: "IMAX 12-Channel",
+    screen_width_meters: 22.5,
+    capacity_summary: {
+      declared_capacity: 1,
+      total_physical_seats: 1,
+      active_seats: 1,
+      accessible_seats: 1,
+      category_counts: { accessible: 1 },
+      section_counts: { orchestra: 1 },
+      is_capacity_consistent: true,
+    },
+    data_source: "operator",
+    is_sample_fixture: false,
+  };
+
+  it("validates AuditoriumSection, Seat, AuditoriumDetail, and AuditoriumListResponse", () => {
+    expect(AuditoriumSectionSchema.options).toEqual([
+      "orchestra",
+      "mezzanine",
+      "balcony",
+    ]);
+    expect(SeatSchema.parse(sampleSeat).seat_code).toBe("A-01");
+
+    const detail = AuditoriumDetailSchema.parse({
+      ...sampleAuditoriumSummary,
+      seats: [sampleSeat],
+    });
+    expect(detail.seats).toHaveLength(1);
+
+    const list = AuditoriumListResponseSchema.parse({
+      items: [sampleAuditoriumSummary],
+      pagination: {
+        page: 1,
+        page_size: 20,
+        total_items: 1,
+        total_pages: 1,
+        has_next: false,
+        has_previous: false,
+      },
+      data_source: "operator",
+      attribution: {
+        provider: "operator",
+        required: false,
+        commercial_cleared: true,
+      },
+    });
+    expect(list.items[0]?.screen_number).toBe(1);
+  });
+
+  it("rejects accessible seat without is_accessible=true and invalid seat codes", () => {
+    expect(() =>
+      SeatSchema.parse({ ...sampleSeat, is_accessible: false })
+    ).toThrow();
+    expect(() =>
+      SeatSchema.parse({ ...sampleSeat, seat_code: "a1" })
     ).toThrow();
   });
 });
