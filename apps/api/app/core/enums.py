@@ -57,3 +57,39 @@ class MovieMediaKind(StrEnum):
     TRAILER = "trailer"
     TEASER = "teaser"
     STILL = "still"
+
+
+class VenueOperatingStatus(StrEnum):
+    ACTIVE = "active"
+    COMING_SOON = "coming_soon"
+    TEMPORARILY_CLOSED = "temporarily_closed"
+    INACTIVE = "inactive"
+
+
+class ExhibitionFormatCode(StrEnum):
+    STANDARD_2D = "standard_2d"
+    IMAX = "imax"
+    DOLBY_CINEMA = "dolby_cinema"
+    FOUR_DX = "4dx"
+    LUXE = "luxe"
+    DIRECTORS_SALON = "directors_salon"
+    LASER_PROJECTION = "laser_projection"
+
+
+class VenueFacilityCode(StrEnum):
+    WHEELCHAIR_ACCESS = "wheelchair_access"
+    COMPANION_SEATING = "companion_seating"
+    ASSISTIVE_LISTENING = "assistive_listening"
+    CLOSED_CAPTIONING = "closed_captioning"
+    ELEVATORS = "elevators"
+    VALET_PARKING = "valet_parking"
+    ACCESSIBLE_PARKING = "accessible_parking"
+    GOURMET_LOUNGE = "gourmet_lounge"
+    RECLINER_SEATING = "recliner_seating"
+    FNB_SERVICE = "fnb_service"
+
+
+class AuditoriumSection(StrEnum):
+    ORCHESTRA = "orchestra"
+    MEZZANINE = "mezzanine"
+    BALCONY = "balcony"

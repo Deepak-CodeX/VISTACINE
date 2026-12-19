@@ -14,6 +14,36 @@
 - `GET /api/v1/genres`
   - Returns `GenreListResponseSchema` (`items`, `data_source`).
 
+## City & Geographical Discovery Endpoints (Phase 3 Milestone 1)
+
+- `GET /api/v1/cities`
+  - Query parameters: `q`, `country` (`^[A-Za-z]{2}$`), `state`, `timezone` (canonical IANA identifier), `active_only` (`true`), `page` (`>=1`), `page_size` (`1..100`).
+  - Returns `CityListResponseSchema` (`items`, `pagination`, `data_source`, `attribution`).
+- `GET /api/v1/cities/{slug}`
+  - Validates canonical slug (`^[a-z0-9]+(?:-[a-z0-9]+)*$`).
+  - Returns `CitySchema` with nested `country`, optional `state`, `latitude`, `longitude`, canonical `iana_timezone`, and provenance metadata.
+
+## CinemaChain & Venue Discovery Endpoints (Phase 3 Milestone 2)
+
+- `GET /api/v1/chains`
+  - Query parameters: `q`, `country` (`^[A-Za-z]{2}$`), `active_only` (`true`), `page` (`>=1`), `page_size` (`1..100`).
+  - Returns `CinemaChainListResponseSchema` (internal `support_email` omitted).
+- `GET /api/v1/chains/{slug}`
+  - Returns `CinemaChainSchema` by canonical slug.
+- `GET /api/v1/venues`
+  - Query parameters: `q`, `city`, `country` (`^[A-Za-z]{2}$`), `chain`, `independent_only` (`false`), `format` (`ExhibitionFormatCode`), `facility` (`VenueFacilityCode`), `accessible_only` (`false`), `status` (`VenueOperatingStatus`), `active_only` (`true`), `page` (`>=1`), `page_size` (`1..100`).
+  - Returns `VenueListResponseSchema`.
+- `GET /api/v1/venues/{slug}`
+  - Returns `VenueDetailSchema` including nested `city`, optional `chain`, `supported_formats`, `facilities`, `last_synced_at`, and attribution.
+
+## Auditorium & Seating Topology Endpoints (Phase 3 Milestone 3)
+
+- `GET /api/v1/venues/{venue_slug}/auditoriums`
+  - Query parameters: `format` (`ExhibitionFormatCode`), `status` (`VenueOperatingStatus`), `active_only` (`true`), `has_balcony`, `accessible_only` (`false`), `page` (`>=1`), `page_size` (`1..100`).
+  - Returns `AuditoriumListResponseSchema` with `capacity_summary`.
+- `GET /api/v1/venues/{venue_slug}/auditoriums/{auditorium_slug}`
+  - Returns `AuditoriumDetailSchema` including ordered canonical `seats` (`ROW-NN`), grid coordinates, aisle flags, accessibility, and companion seat links.
+
 ## Conventions
 
 - **Validation:** Request and response payloads are validated via Pydantic v2 schemas in `apps/api/app/schemas/` and matched by Zod contracts in `@vistacine/contracts`.
