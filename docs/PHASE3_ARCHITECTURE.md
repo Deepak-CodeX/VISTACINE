@@ -1,7 +1,7 @@
 # VISTACINÉ — Phase 3 Architecture (Theatre Discovery & Venue Intelligence)
 
 **Branch:** `feature/phase-3-theatre-discovery`  
-**Status:** Milestones 1–2 Implemented; Milestones 3–6 Planned
+**Status:** Milestones 1–3 Implemented; Milestones 4–6 Planned
 
 ## 1. Architectural Overview
 
@@ -11,7 +11,7 @@ Phase 3 extends VISTACINÉ's modular monolith (`apps/api`, `apps/web`, `packages
 | :--- | :--- | :--- |
 | **Milestone 1** | City & Geographical Domain (`Country`, `StateRegion`, `City`, IANA TZ validation, `/api/v1/cities`) | **Implemented** |
 | **Milestone 2** | Cinema Chain & Venue Domain (`CinemaChain`, `Venue`, facilities, supported formats, operating status) | **Implemented** |
-| **Milestone 3** | Auditorium & Seating Architecture (`Auditorium`, `Seat` row/col/category/accessibility topology) | Planned |
+| **Milestone 3** | Auditorium & Seating Architecture (`Auditorium`, `Seat` row/col/category/accessibility topology) | **Implemented** |
 | **Milestone 4** | Screening Schedule Engine (`Screening`, UTC instants, venue IANA TZ conversion, DST safety, overlap prevention) | Planned |
 | **Milestone 5** | Backend & Frontend Integration (remaining theatre/screening routes, Server Component pages, interactive filters) | Planned |
 | **Milestone 6** | QA, Security & Release Checkpoint (full verification, E2E suite, security audit) | Planned |
@@ -44,6 +44,17 @@ Phase 3 extends VISTACINÉ's modular monolith (`apps/api`, `apps/web`, `packages
   - `CinemaChainRepository` & `VenueRepository` query PostgreSQL/SQLAlchemy directly without hardcoded production venues, using `joinedload` for parent M:1 entities and `selectinload` for `supported_formats` and `facilities` to eliminate N+1 queries and pagination row multiplication.
   - `VenueService` validates slugs and mutually exclusive filters (`chain` + `independent_only=true` -> `400 INVALID_FILTER`), maps internal database fields cleanly (omitting internal `support_email`), and converts `SQLAlchemyError` to `503 DATABASE_UNAVAILABLE`.
 - **Shared Contracts & Typed Client:** `@vistacine/contracts` (`packages/contracts/src/venues.ts`) and `@vistacine/api-client` (`listChains`, `getChainBySlug`, `listVenues`, `getVenueBySlug`).
+
+## 2C. Implemented Milestone 3 Module Boundaries (Auditorium & Seating Architecture)
+
+### Domain, Persistence & Contracts
+- **Seating Topology Domain Engine (`app/domain/seating.py`):** Pure Python topology builder and validator (`format_canonical_seat_id`, `validate_canonical_seat_id`, `SeatingTopologySpec`, `SeatRowTemplate`, `build_seats_from_topology`, `validate_auditorium_seat_topology`) generating deterministic `(row_index, col_index)` grids with aisle column gaps, balcony/mezzanine/orchestra sections, accessible/companion seat validation, duplicate coordinate checks, and declared-capacity integrity verification.
+- **Models (`app/models/auditorium.py`):**
+  - `Auditorium` (`auditoriums`): belongs to `Venue` (`venue_id FK venues.id ON DELETE RESTRICT`), unique `(venue_id, slug)` and `(venue_id, screen_number)`, `primary_format` (`ExhibitionFormatCode`), `operating_status` (`VenueOperatingStatus`), `declared_capacity > 0`, `layout_rows > 0`, `layout_columns > 0`, `has_balcony`, projection/audio/screen specs, and provenance (`data_source`, `external_provider`, `external_id`, `is_sample_fixture`, `last_synced_at`).
+  - `Seat` (`seats`): belongs to `Auditorium` (`auditorium_id FK auditoriums.id ON DELETE CASCADE`), canonical `ROW-NN` `seat_code`, `(row_index, col_index)` unique coordinate pair, `AuditoriumSection`, `SeatCategory`, accessible flag invariant (`seat_category != 'accessible' OR is_accessible`), `companion_seat_code`, `is_aisle_left`/`is_aisle_right`, and physical `is_active`.
+- **Repository, Service & API (`app/repositories/auditorium_repository.py`, `app/services/auditorium_service.py`, `app/api/v1/auditoriums.py`):** Zero-N+1 queries (`joinedload(Auditorium.venue)`, `selectinload(Auditorium.seats)`), honest capacity summary surfacing (`is_capacity_consistent`), `VenueNotFoundError` / `AuditoriumNotFoundError` / `InvalidAuditoriumSlugError`, and `503 DATABASE_UNAVAILABLE` handling.
+- **Shared Contracts & Typed Client:** `@vistacine/contracts` (`packages/contracts/src/core.ts`, `packages/contracts/src/auditoriums.ts`) and `@vistacine/api-client` (`listVenueAuditoriums`, `getVenueAuditorium`).
+- **Scope Guard:** No `Screening`, `SeatHold`, or reservation state tables exist in Milestone 3 (deferred cleanly to Milestone 4 and Phase 5).
 
 ## 3. Target Data Flow for Subsequent Milestones (2–4)
 

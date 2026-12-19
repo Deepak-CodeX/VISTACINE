@@ -1,7 +1,7 @@
 # VISTACINÉ — Phase 3 Database Schema
 
-**Migration Head:** `20261219_0003` (Revises `20261217_0002`)  
-**Migration Files:** `20261217_0002_phase3_city_geography.py`, `20261219_0003_phase3_cinema_chains_venues.py`
+**Migration Head:** `20261220_0004` (Revises `20261219_0003`)  
+**Migration Files:** `20261217_0002_phase3_city_geography.py`, `20261219_0003_phase3_cinema_chains_venues.py`, `20261220_0004_phase3_auditoriums_seats.py`
 
 ## 1. Implemented Tables (Milestone 1)
 
@@ -78,6 +78,37 @@
 - **`venue_formats`**: `(id PK, venue_id FK venues.id ON DELETE CASCADE, format_code CHECK IN ('standard_2d','imax','dolby_cinema','4dx','luxe','directors_salon','laser_projection'), display_name)`, unique per `(venue_id, format_code)`.
 - **`venue_facilities`**: `(id PK, venue_id FK venues.id ON DELETE CASCADE, facility_code CHECK IN ('wheelchair_access','companion_seating','assistive_listening','closed_captioning','elevators','valet_parking','accessible_parking','gourmet_lounge','recliner_seating','fnb_service'), display_name, details, is_accessible_feature)`, unique per `(venue_id, facility_code)`.
 
+## 1C. Implemented Tables (Milestone 3)
+
+### `auditoriums`
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `Uuid` | `PK` | UUID primary key |
+| `venue_id` | `Uuid` | `NOT NULL`, `FK venues.id ON DELETE RESTRICT`, `INDEX` | Owning cinema venue |
+| `slug` | `String(120)` | `NOT NULL`, `UQ (venue_id, slug)` | Canonical auditorium slug per venue |
+| `screen_number` | `Integer` | `NOT NULL`, `CHECK >= 1`, `UQ (venue_id, screen_number)` | Unique screen number within venue |
+| `name` | `String(120)` | `NOT NULL` | Display hall name |
+| `primary_format` | `String(40)` | `NOT NULL`, `CHECK IN ExhibitionFormatCode`, `INDEX` | Primary exhibition format |
+| `operating_status` | `String(32)` | `NOT NULL`, `CHECK IN VenueOperatingStatus`, `INDEX` | Operational availability |
+| `declared_capacity` / `layout_rows` / `layout_columns` | `Integer` | `NOT NULL`, `CHECK > 0` | Capacity & grid dimensions |
+| `has_balcony` | `Boolean` | `NOT NULL` | Indicates multi-tier balcony seating |
+| `projection_system` / `audio_system` / `screen_width_meters` | `String(120)` / `Numeric(5,2)` | `NULL`, `CHECK screen_width > 0` | Technical hall specs |
+| `data_source` / `external_provider` / `external_id` / `is_sample_fixture` / `last_synced_at` | `String` / `Boolean` / `DateTime(tz=True)` | `CHECK data_source`, `UQ (external_provider, external_id)` | Provenance & sync timestamp |
+
+### `seats`
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `Uuid` | `PK` | UUID primary key |
+| `auditorium_id` | `Uuid` | `NOT NULL`, `FK auditoriums.id ON DELETE CASCADE`, `INDEX` | Owning auditorium |
+| `seat_code` | `String(16)` | `NOT NULL`, `UQ (auditorium_id, seat_code)` | Canonical `ROW-NN` identifier (`^[A-Z]{1,3}-\d{2,3}$`) |
+| `row_label` / `seat_number` | `String(4)` / `Integer` | `NOT NULL`, `CHECK seat_number BETWEEN 1 AND 999` | Human row & seat components |
+| `row_index` / `col_index` | `Integer` | `NOT NULL`, `CHECK >= 0`, `UQ (auditorium_id, row_index, col_index)` | Zero-based grid coordinates (aisles leave empty columns) |
+| `section` | `String(32)` | `NOT NULL`, `CHECK IN ('orchestra','mezzanine','balcony')` | Auditorium tier |
+| `seat_category` | `String(32)` | `NOT NULL`, `CHECK IN ('standard','premium','recliner','couple','accessible')` | Seat tier |
+| `is_accessible` | `Boolean` | `NOT NULL`, `CHECK (seat_category != 'accessible' OR is_accessible)` | Accessibility guarantee |
+| `companion_seat_code` | `String(16)` | `NULL` | Canonical `ROW-NN` partner seat for accessible bays |
+| `is_aisle_left` / `is_aisle_right` / `is_active` | `Boolean` | `NOT NULL` | Aisle adjacency & physical usability |
+
 ## 2. Deletion Policies & Referential Integrity
 
 - Deleting a `Country` referenced by any `StateRegion` or `City` is rejected (`ON DELETE RESTRICT`).
@@ -91,8 +122,6 @@
   1. Live SQLite upgrade/downgrade cycle (`20261212_0001 -> 20261217_0002 -> 20261212_0001 -> 20261217_0002`) with `PRAGMA foreign_keys=ON`.
   2. Offline PostgreSQL SQL generation (`alembic upgrade 20261212_0001:head --sql`) inspecting emitted DDL (`CREATE TABLE countries/states/cities`, `CHECK`, `FOREIGN KEY`, `INDEX`).
 
-## 4. Planned Schema Additions (Milestones 2–4)
+## 4. Planned Schema Additions (Milestone 4)
 
-- **Milestone 2:** `cinema_chains`, `venues` (linked to `cities.id` and nullable `cinema_chains.id`), `venue_formats` / facilities metadata.
-- **Milestone 3:** `auditoriums` (linked to `venues.id`), `seats` (linked to `auditoriums.id`, canonical `ROW-NN` code + row/column grid coordinates + category + accessibility metadata + capacity integrity).
 - **Milestone 4:** `screenings` (linked to `movies.id` and `auditoriums.id`, UTC `starts_at`/`ends_at`, positive-interval check, operational buffer overlap exclusion/validation).

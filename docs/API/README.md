@@ -36,6 +36,14 @@
 - `GET /api/v1/venues/{slug}`
   - Returns `VenueDetailSchema` including nested `city`, optional `chain`, `supported_formats`, `facilities`, `last_synced_at`, and attribution.
 
+## Auditorium & Seating Topology Endpoints (Phase 3 Milestone 3)
+
+- `GET /api/v1/venues/{venue_slug}/auditoriums`
+  - Query parameters: `format` (`ExhibitionFormatCode`), `status` (`VenueOperatingStatus`), `active_only` (`true`), `has_balcony`, `accessible_only` (`false`), `page` (`>=1`), `page_size` (`1..100`).
+  - Returns `AuditoriumListResponseSchema` with `capacity_summary`.
+- `GET /api/v1/venues/{venue_slug}/auditoriums/{auditorium_slug}`
+  - Returns `AuditoriumDetailSchema` including ordered canonical `seats` (`ROW-NN`), grid coordinates, aisle flags, accessibility, and companion seat links.
+
 ## Conventions
 
 - **Validation:** Request and response payloads are validated via Pydantic v2 schemas in `apps/api/app/schemas/` and matched by Zod contracts in `@vistacine/contracts`.

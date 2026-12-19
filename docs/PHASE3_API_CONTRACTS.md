@@ -87,6 +87,8 @@ Retrieve full city geographical metadata by canonical slug (`^[a-z0-9]+(?:-[a-z0
 - `client.getChainBySlug(slug)`
 - `client.listVenues({ query?, city?, country?, chain?, independentOnly?, format?, facility?, accessibleOnly?, status?, activeOnly?, page?, pageSize? })`
 - `client.getVenueBySlug(slug)`
+- `client.listVenueAuditoriums(venueSlug, { format?, status?, activeOnly?, hasBalcony?, accessibleOnly?, page?, pageSize? })`
+- `client.getVenueAuditorium(venueSlug, auditoriumSlug)`
 
 ## Implemented Endpoints (Milestone 2)
 
@@ -99,7 +101,13 @@ Retrieve full city geographical metadata by canonical slug (`^[a-z0-9]+(?:-[a-z0
 - Rejects contradictory `chain` + `independent_only=true` or malformed slug filters with `400 INVALID_FILTER`.
 - Detail endpoint returns `VenueDetailSchema` including nested `city`, optional `chain`, `supported_formats`, `facilities`, `address_line2`, `postal_code`, `phone_number`, `website_url`, `last_synced_at`, and attribution.
 
-## Planned Endpoints (Milestones 3–5)
+## Implemented Endpoints (Milestone 3)
 
-- `GET /api/v1/venues/{slug}/auditoriums` (Auditorium & seat-topology summaries)
+### 5. `GET /api/v1/venues/{venue_slug}/auditoriums` & `GET /api/v1/venues/{venue_slug}/auditoriums/{auditorium_slug}`
+- Lists `AuditoriumSummarySchema` halls for an existing venue filtered by `format`, `status`, `active_only`, `has_balcony`, and `accessible_only` with pagination (`404 VENUE_NOT_FOUND` if venue doesn't exist, `400 INVALID_SLUG` for malformed slugs).
+- Returns verified `capacity_summary` (`declared_capacity`, `total_physical_seats`, `active_seats`, `accessible_seats`, `category_counts`, `section_counts`, `is_capacity_consistent`).
+- Detail endpoint returns `AuditoriumDetailSchema` including ordered canonical `seats` (`ROW-NN`, grid coordinates, `section`, `seat_category`, `is_accessible`, `companion_seat_code`, `is_aisle_left`/`is_aisle_right`, `is_active`).
+
+## Planned Endpoints (Milestones 4–5)
+
 - `GET /api/v1/screenings` (Screenings filtered by movie, city, venue, local date, language, format — returning UTC timestamps + venue IANA timezone)
