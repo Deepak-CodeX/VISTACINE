@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("VISTACINÉ Phase 1 Browser Verification", () => {
-  test("homepage loads with zero console errors, search/city/panorama/routes work", async ({
+test.describe("VISTACINÉ Phase 2 Full-Stack Browser Verification", () => {
+  test("homepage, /movies catalogue, live FastAPI filtering, movie detail cast/crew, and routes work with zero console errors", async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -26,7 +26,7 @@ test.describe("VISTACINÉ Phase 1 Browser Verification", () => {
       })
     ).toBeVisible();
 
-    // 2. Search filters fixture records
+    // 2. Search filters records via live API / catalog
     const searchInput = page.getByLabel("Search sample movies");
     await searchInput.fill("Solar");
     await expect(page.getByText("Solar Archive")).toBeVisible();
@@ -65,11 +65,22 @@ test.describe("VISTACINÉ Phase 1 Browser Verification", () => {
       page.getByRole("dialog", { name: /Featured Sample Fixtures/i })
     ).toBeHidden();
 
-    // 6. Navigate to Movie Detail, Cinemas, Offers, Account, Accessibility
+    // 6. Navigate to Movie Detail and inspect Cast & Crew
     await page.getByLabel("View details for Monsoon Meridian").first().click();
     await expect(page).toHaveURL(/\/movies\/monsoon-meridian/);
     await expect(
       page.getByRole("heading", { name: "Monsoon Meridian" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Cast & Crew/i })
+    ).toBeVisible();
+    await expect(page.getByText("Aarav Menon")).toBeVisible();
+    await expect(page.getByText("Meera Nair")).toBeVisible();
+
+    // 7. Navigate to dedicated /movies catalogue + other routes
+    await page.goto("/movies");
+    await expect(
+      page.getByRole("heading", { name: /Movie Catalogue/i })
     ).toBeVisible();
 
     await page.goto("/cinemas");

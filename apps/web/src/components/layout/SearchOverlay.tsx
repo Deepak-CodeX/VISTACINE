@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Search, X } from "lucide-react";
+import { ApiClientError } from "@vistacine/api-client";
+import type { MovieSummary } from "@vistacine/contracts";
+import { ArrowUpRight, Loader2, Search, X } from "lucide-react";
 import { filterMovies, SAMPLE_MOVIES } from "@/lib/catalog/fixtures";
+import { queryMoviesFromApi } from "@/lib/catalog/movies-service";
 
 interface SearchOverlayProps {
   open: boolean;
@@ -12,6 +15,11 @@ interface SearchOverlayProps {
 
 export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
   const [query, setQuery] = useState("");
+  const [results, setResults] = useState<readonly MovieSummary[]>(() =>
+    SAMPLE_MOVIES.slice(0, 6)
+  );
+  const [isSearching, setIsSearching] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -32,9 +40,50 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
     };
   }, [open, onClose]);
 
-  const results = useMemo(() => {
-    return filterMovies(SAMPLE_MOVIES, { query }).slice(0, 6);
-  }, [query]);
+  const handleQueryChange = (nextValue: string) => {
+    setQuery(nextValue);
+    setErrorMessage(null);
+    if (!nextValue.trim()) {
+      setResults(SAMPLE_MOVIES.slice(0, 6));
+      setIsSearching(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const trimmed = query.trim();
+    if (!trimmed) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsSearching(true);
+      setErrorMessage(null);
+      try {
+        const res = await queryMoviesFromApi(
+          { query: trimmed, page: 1, pageSize: 6 },
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setResults(res.items);
+          setIsSearching(false);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiClientError) {
+          setErrorMessage(error.message);
+          setResults([]);
+        } else {
+          setResults(filterMovies(SAMPLE_MOVIES, { query: trimmed }).slice(0, 6));
+        }
+        setIsSearching(false);
+      }
+    }, 160);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, query]);
 
   if (!open) return null;
 
@@ -56,10 +105,17 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
       >
         <div className="flex items-center justify-between gap-3 border-b border-[var(--vc-border-subtle)] pb-4">
           <div className="flex flex-1 items-center gap-3">
-            <Search
-              className="h-5 w-5 shrink-0 text-[var(--vc-champagne)]"
-              aria-hidden="true"
-            />
+            {isSearching ? (
+              <Loader2
+                className="h-5 w-5 shrink-0 animate-spin text-[var(--vc-champagne)]"
+                aria-hidden="true"
+              />
+            ) : (
+              <Search
+                className="h-5 w-5 shrink-0 text-[var(--vc-champagne)]"
+                aria-hidden="true"
+              />
+            )}
             <label htmlFor="global-movie-search" className="sr-only">
               Search sample films by title, language, genre, or format
             </label>
@@ -68,8 +124,8 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
               id="global-movie-search"
               type="search"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search sample films, languages, genres, or formats..."
+              onChange={(event) => handleQueryChange(event.target.value)}
+              placeholder="Search films, languages, genres, or formats..."
               className="w-full bg-transparent text-base text-[var(--vc-ivory)] placeholder:text-[var(--vc-text-muted)] focus:outline-none"
             />
           </div>
@@ -89,26 +145,37 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
             className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--vc-text-muted)]"
           >
             {query.trim()
-              ? `Matching Sample Fixtures (${results.length})`
+              ? `Matching Releases (${results.length})`
               : "Featured Sample Fixtures"}
           </h2>
           <Link
-            href="/#now-showing"
+            href="/movies"
             onClick={onClose}
             className="font-mono text-[11px] uppercase tracking-wider text-[var(--vc-champagne)] hover:underline"
           >
-            Full discovery grid
+            Full movie catalogue
           </Link>
         </div>
 
-        {results.length === 0 ? (
+        {errorMessage ? (
+          <div className="mt-4 rounded-xl border border-[var(--vc-border-strong)] bg-[var(--vc-bg)] p-6 text-center">
+            <p className="text-sm text-[var(--vc-ivory)]">{errorMessage}</p>
+            <button
+              type="button"
+              onClick={() => handleQueryChange("")}
+              className="mt-3 font-mono text-xs uppercase tracking-wider text-[var(--vc-champagne)] hover:underline"
+            >
+              Reset search
+            </button>
+          </div>
+        ) : results.length === 0 ? (
           <div className="mt-4 rounded-xl border border-[var(--vc-border-subtle)] bg-[var(--vc-bg)] p-6 text-center">
             <p className="text-sm text-[var(--vc-ivory)]">
-              No sample films match &ldquo;{query}&rdquo;.
+              No films match &ldquo;{query}&rdquo;.
             </p>
             <button
               type="button"
-              onClick={() => setQuery("")}
+              onClick={() => handleQueryChange("")}
               className="mt-3 font-mono text-xs uppercase tracking-wider text-[var(--vc-champagne)] hover:underline"
             >
               Clear search
@@ -128,10 +195,11 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
                       {movie.title}
                     </p>
                     <p className="mt-0.5 font-mono text-[11px] text-[var(--vc-text-muted)]">
-                      {movie.language} · {movie.genres.join(" / ")} ·{" "}
+                      {movie.language} ·{" "}
+                      {movie.genres.map((g) => g.name).join(" / ")} ·{" "}
                       {movie.status === "now_showing"
-                        ? "Now Showing (Sample)"
-                        : "Coming Soon (Sample)"}
+                        ? "Now Showing"
+                        : "Coming Soon"}
                     </p>
                   </div>
                   <ArrowUpRight

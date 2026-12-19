@@ -1,23 +1,17 @@
-export type MovieStatus = "now_showing" | "coming_soon";
-
-export interface MovieRecord {
-  id: string;
-  slug: string;
-  title: string;
-  tagline: string;
-  synopsis: string;
-  language: string;
-  genres: readonly string[];
-  runtimeMinutes: number | null;
-  certification: string | null;
-  releaseLabel: string;
-  status: MovieStatus;
-  posterUrl: string;
-  formats: readonly string[];
-  cities: readonly string[];
-  featuredInHero?: boolean;
-  isSampleFixture: true;
-}
+export type {
+  AttributionInfo,
+  DataSourceMode,
+  Genre,
+  GenreListResponse,
+  MovieDetail,
+  MovieListResponse,
+  MovieMedia,
+  MovieRecord,
+  MovieStatus,
+  MovieSummary,
+  PaginationMeta,
+  PersonCredit,
+} from "@vistacine/contracts";
 
 export interface CityRecord {
   slug: string;
@@ -65,18 +59,7 @@ export interface CatalogFilterParams {
   language?: string;
   genre?: string;
   citySlug?: string;
-  status?: MovieStatus;
-}
-
-/**
- * Typed discovery boundary allowing Phase 2 TMDB / FastAPI adapters
- * to replace Phase 1 fixtures without rewriting UI components.
- */
-export interface CatalogRepository {
-  listMovies(params?: CatalogFilterParams): MovieRecord[];
-  getMovieBySlug(slug: string): MovieRecord | undefined;
-  listCities(): CityRecord[];
-  listCinemas(citySlug?: string): CinemaVenueRecord[];
-  listExperienceFormats(): ExperienceFormatRecord[];
-  listOffers(): OfferPreviewRecord[];
+  status?: "now_showing" | "coming_soon";
+  page?: number;
+  pageSize?: number;
 }

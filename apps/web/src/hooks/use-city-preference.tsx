@@ -25,25 +25,47 @@ interface CityContextValue {
 }
 
 const CITY_CHANGE_EVENT = "vistacine:city-change";
+let hasHydratedClientStorage = false;
 
 function subscribeCityStore(onStoreChange: () => void): () => void {
   if (typeof window === "undefined") {
     return () => {};
   }
+
+  let frameId: number | null = null;
+  if (!hasHydratedClientStorage) {
+    frameId = window.requestAnimationFrame(() => {
+      hasHydratedClientStorage = true;
+      onStoreChange();
+    });
+  }
+
   const handleStorage = (event: StorageEvent) => {
     if (event.key === CITY_STORAGE_KEY || event.key === null) {
+      hasHydratedClientStorage = true;
       onStoreChange();
     }
   };
+  const handleLocalChange = () => {
+    hasHydratedClientStorage = true;
+    onStoreChange();
+  };
+
   window.addEventListener("storage", handleStorage);
-  window.addEventListener(CITY_CHANGE_EVENT, onStoreChange);
+  window.addEventListener(CITY_CHANGE_EVENT, handleLocalChange);
   return () => {
+    if (frameId !== null) {
+      window.cancelAnimationFrame(frameId);
+    }
     window.removeEventListener("storage", handleStorage);
-    window.removeEventListener(CITY_CHANGE_EVENT, onStoreChange);
+    window.removeEventListener(CITY_CHANGE_EVENT, handleLocalChange);
   };
 }
 
 function getClientCitySnapshot(): string {
+  if (!hasHydratedClientStorage) {
+    return DEFAULT_CITY_SLUG;
+  }
   try {
     return parseStoredCitySlug(window.localStorage.getItem(CITY_STORAGE_KEY));
   } catch {
@@ -66,6 +88,7 @@ export function CityProvider({ children }: { children: ReactNode }) {
 
   const setCitySlug = useCallback((nextSlug: string) => {
     const safeSlug = parseStoredCitySlug(nextSlug);
+    hasHydratedClientStorage = true;
     try {
       window.localStorage.setItem(CITY_STORAGE_KEY, safeSlug);
     } catch {

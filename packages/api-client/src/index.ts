@@ -99,7 +99,10 @@ export class VistacineApiClient {
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl =
+      options.fetchImpl ??
+      ((input: RequestInfo | URL, init?: RequestInit) =>
+        globalThis.fetch(input, init));
   }
 
   async request<T>(
@@ -108,7 +111,8 @@ export class VistacineApiClient {
     init?: RequestInit
   ): Promise<T> {
     const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-    const response = await this.fetchImpl(`${this.baseUrl}${normalizedPath}`, {
+    const fetchFn = this.fetchImpl;
+    const response = await fetchFn(`${this.baseUrl}${normalizedPath}`, {
       ...init,
       headers: {
         Accept: "application/json",
