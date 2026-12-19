@@ -1,5 +1,7 @@
 import {
   ApiErrorSchema,
+  AuditoriumDetailSchema,
+  AuditoriumListResponseSchema,
   CanonicalSlugSchema,
   CinemaChainListResponseSchema,
   CinemaChainSchema,
@@ -16,6 +18,8 @@ import {
   VenueFacilityCodeSchema,
   VenueListResponseSchema,
   VenueOperatingStatusSchema,
+  type AuditoriumDetail,
+  type AuditoriumListResponse,
   type CinemaChain,
   type CinemaChainListResponse,
   type City,
@@ -99,6 +103,26 @@ export interface ListVenuesParams {
   page?: number;
   pageSize?: number;
 }
+
+export interface ListVenueAuditoriumsParams {
+  format?: ExhibitionFormatCode;
+  status?: VenueOperatingStatus;
+  activeOnly?: boolean;
+  hasBalcony?: boolean;
+  accessibleOnly?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+const ListVenueAuditoriumsParamsSchema = z.object({
+  format: ExhibitionFormatCodeSchema.optional(),
+  status: VenueOperatingStatusSchema.optional(),
+  activeOnly: z.boolean().optional(),
+  hasBalcony: z.boolean().optional(),
+  accessibleOnly: z.boolean().optional(),
+  page: z.number().int().min(1).optional(),
+  pageSize: z.number().int().min(1).max(100).optional(),
+});
 
 const ListMoviesParamsSchema = z.object({
   status: MovieStatusSchema.optional(),
@@ -305,6 +329,40 @@ function buildVenuesQueryString(params?: ListVenuesParams): string {
   return serialized ? `?${serialized}` : "";
 }
 
+function buildAuditoriumsQueryString(
+  params?: ListVenueAuditoriumsParams
+): string {
+  if (!params) {
+    return "";
+  }
+
+  const parsed = ListVenueAuditoriumsParamsSchema.safeParse(params);
+  if (!parsed.success) {
+    throw new ApiClientError(
+      parsed.error.issues[0]?.message ?? "Invalid auditorium filter parameters",
+      400,
+      "INVALID_QUERY_PARAMS"
+    );
+  }
+
+  const searchParams = new URLSearchParams();
+  const { format, status, activeOnly, hasBalcony, accessibleOnly, page, pageSize } =
+    parsed.data;
+
+  if (format) searchParams.set("format", format);
+  if (status) searchParams.set("status", status);
+  if (activeOnly !== undefined) searchParams.set("active_only", String(activeOnly));
+  if (hasBalcony !== undefined) searchParams.set("has_balcony", String(hasBalcony));
+  if (accessibleOnly !== undefined) {
+    searchParams.set("accessible_only", String(accessibleOnly));
+  }
+  if (page !== undefined) searchParams.set("page", String(page));
+  if (pageSize !== undefined) searchParams.set("page_size", String(pageSize));
+
+  const serialized = searchParams.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
 export class VistacineApiClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -458,6 +516,55 @@ export class VistacineApiClient {
     return this.request(
       `/api/v1/venues/${encodeURIComponent(parsedSlug.data)}`,
       VenueDetailSchema,
+      init
+    );
+  }
+
+  async listVenueAuditoriums(
+    venueSlug: string,
+    params?: ListVenueAuditoriumsParams,
+    init?: RequestInit
+  ): Promise<AuditoriumListResponse> {
+    const parsedVenueSlug = CanonicalSlugSchema.safeParse(venueSlug);
+    if (!parsedVenueSlug.success) {
+      throw new ApiClientError(
+        parsedVenueSlug.error.issues[0]?.message ?? "Invalid venue slug",
+        400,
+        "INVALID_SLUG"
+      );
+    }
+    const qs = buildAuditoriumsQueryString(params);
+    return this.request(
+      `/api/v1/venues/${encodeURIComponent(parsedVenueSlug.data)}/auditoriums${qs}`,
+      AuditoriumListResponseSchema,
+      init
+    );
+  }
+
+  async getVenueAuditorium(
+    venueSlug: string,
+    auditoriumSlug: string,
+    init?: RequestInit
+  ): Promise<AuditoriumDetail> {
+    const parsedVenueSlug = CanonicalSlugSchema.safeParse(venueSlug);
+    if (!parsedVenueSlug.success) {
+      throw new ApiClientError(
+        parsedVenueSlug.error.issues[0]?.message ?? "Invalid venue slug",
+        400,
+        "INVALID_SLUG"
+      );
+    }
+    const parsedAudiSlug = CanonicalSlugSchema.safeParse(auditoriumSlug);
+    if (!parsedAudiSlug.success) {
+      throw new ApiClientError(
+        parsedAudiSlug.error.issues[0]?.message ?? "Invalid auditorium slug",
+        400,
+        "INVALID_SLUG"
+      );
+    }
+    return this.request(
+      `/api/v1/venues/${encodeURIComponent(parsedVenueSlug.data)}/auditoriums/${encodeURIComponent(parsedAudiSlug.data)}`,
+      AuditoriumDetailSchema,
       init
     );
   }

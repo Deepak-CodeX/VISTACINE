@@ -470,4 +470,114 @@ describe("VistacineApiClient", () => {
       code: "INVALID_SLUG",
     } satisfies Partial<ApiClientError>);
   });
+
+  it("serializes filters in listVenueAuditoriums and validates getVenueAuditorium()", async () => {
+    const sampleSeat = {
+      id: "seat-a01",
+      seat_code: "A-01",
+      row_label: "A",
+      seat_number: 1,
+      row_index: 0,
+      col_index: 0,
+      section: "orchestra",
+      seat_category: "accessible",
+      is_accessible: true,
+      companion_seat_code: "A-02",
+      is_aisle_left: true,
+      is_aisle_right: false,
+      is_active: true,
+    };
+
+    const sampleAudiSummary = {
+      id: "audi-01",
+      venue_id: "venue-01",
+      venue_slug: "vistacine-palais-colaba",
+      slug: "screen-1",
+      screen_number: 1,
+      name: "Screen 1 · IMAX Hall",
+      primary_format: "imax",
+      operating_status: "active",
+      declared_capacity: 1,
+      layout_rows: 1,
+      layout_columns: 2,
+      has_balcony: true,
+      projection_system: "4K Dual Laser",
+      audio_system: "IMAX 12-Channel",
+      screen_width_meters: 24.0,
+      capacity_summary: {
+        declared_capacity: 1,
+        total_physical_seats: 1,
+        active_seats: 1,
+        accessible_seats: 1,
+        category_counts: { accessible: 1 },
+        section_counts: { orchestra: 1 },
+        is_capacity_consistent: true,
+      },
+      data_source: "operator",
+      is_sample_fixture: false,
+      last_synced_at: "2026-12-20T00:30:00Z",
+    };
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/auditoriums/screen-1")) {
+        return new Response(
+          JSON.stringify({ ...sampleAudiSummary, seats: [sampleSeat] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          items: [sampleAudiSummary],
+          pagination: {
+            page: 1,
+            page_size: 10,
+            total_items: 1,
+            total_pages: 1,
+            has_next: false,
+            has_previous: false,
+          },
+          data_source: "operator",
+          attribution: {
+            provider: "operator",
+            required: false,
+            commercial_cleared: true,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: mockFetch,
+    });
+
+    const list = await client.listVenueAuditoriums("vistacine-palais-colaba", {
+      format: "imax",
+      hasBalcony: true,
+      accessibleOnly: true,
+      page: 1,
+      pageSize: 10,
+    });
+    expect(list.items[0]?.slug).toBe("screen-1");
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/venues/vistacine-palais-colaba/auditoriums?format=imax&has_balcony=true&accessible_only=true&page=1&page_size=10",
+      expect.any(Object)
+    );
+
+    const detail = await client.getVenueAuditorium(
+      "vistacine-palais-colaba",
+      "screen-1"
+    );
+    expect(detail.seats[0]?.seat_code).toBe("A-01");
+
+    await expect(
+      client.getVenueAuditorium("vistacine-palais-colaba", "BAD SLUG!")
+    ).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 400,
+      code: "INVALID_SLUG",
+    } satisfies Partial<ApiClientError>);
+  });
 });
